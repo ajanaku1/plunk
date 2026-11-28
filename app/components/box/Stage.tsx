@@ -65,11 +65,13 @@ export function Stage({ box, state, nowNs, cinema = false, startT = 0, onExit, o
     setCollapsedState(v);
   };
   collapsedRef.current = collapsed;
-  // the 3D chunk is fetched only once the stage will actually draw: not for the compact strip, until Watch is pressed
-  const [armed, setArmed] = useState(!(collapsed && state === 'open'));
+  // the 3D chunk is fetched only once the stage will actually draw: not for the compact strip, and not for reduced motion
+  // (they get the still Peek), until Watch is pressed
+  const [armed, setArmed] = useState(false);
   useEffect(() => {
-    if (!(collapsed && state === 'open')) setArmed(true);
-  }, [collapsed, state]);
+    reduceRef.current = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (cinema || (!(collapsed && state === 'open') && !reduceRef.current)) setArmed(true);
+  }, [cinema, collapsed, state]);
   const ticker = box.meta.ticker.toUpperCase();
   const final = priceText(pricePerMillion(box.opening?.price ?? '0'));
 
@@ -270,6 +272,7 @@ export function Stage({ box, state, nowNs, cinema = false, startT = 0, onExit, o
   }
 
   const expand = () => {
+    setArmed(true);
     setCollapsed(false);
     setScrubbing(false);
     mode.current = { kind: 'film', start: performance.now() / 1000, from: 0 };
