@@ -78,6 +78,8 @@ checksh phase-5 "xchain route tests green, OR K1 cut logged (FR-027/028)" 'if gr
 # --- phase-6: US5 + submission hygiene (T032–T036) ---
 ctest   sol-1   "Solana boxes: keeper config, bids need a Solana address and fit the cap, release, confirm, refunds via keeper, return (spec S1-S8)" -p plunk-launchpad --test solana --test solana_open --test solana_claims
 ctest   sol-1   "Solana box sandbox with real wNEAR: pool half reaches the keeper, confirm opens it, Solana bidder refunded through the keeper" -p integration --test solana -- --ignored
+checksh sol-2   "Solana keeper: typecheck and unit tests (amounts, next step, delivery memos)" 'cd keeper && pnpm -s typecheck && pnpm -s test'
+checksh sol-2   "Solana devnet run: coin with minting off, pool locked for good, every winner paid once (needs SOL_VAULT_KEY_FILE, a funded throwaway key)" 'cd keeper && test -n "$SOL_VAULT_KEY_FILE" && node devnet-run.ts 2>&1 | grep -q "DEVNET RUN PASSED"'
 checksh phase-6 "README has do-X-see-Y steps, NEAR tech list, unaudited, design-origin disclosure (FR-032)" 'test -f README.md && grep -qi "unaudited" README.md && grep -qi "darkroom" README.md && grep -qiE "near intents|1click" README.md && grep -qiE "see:" README.md'
 check   phase-6 "LICENSE present (Q-014)" test -s LICENSE
 checksh phase-6 "contract files gitignored (local tracking)" 'for f in design.md Goal.md prompt.md plan.md; do grep -qx "$f" .gitignore || exit 1; done'
