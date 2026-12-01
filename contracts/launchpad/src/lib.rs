@@ -9,6 +9,7 @@ pub mod migrate;
 pub mod open;
 mod events;
 pub mod ref_ext;
+pub mod solana;
 pub mod types;
 
 use near_sdk::json_types::{Base58CryptoHash, U128};
