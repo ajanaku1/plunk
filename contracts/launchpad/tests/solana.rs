@@ -1,4 +1,4 @@
-//! Solana boxes, part 1: config, creation and bids (specs/002-solana-launch/design.md).
+//! Solana boxes, part 1: config, creation and bids (specs/002-solana-launch/spec.md).
 //! A bid that can't go in is never bounced; it becomes a late credit (FR-028).
 mod common;
 use common::*;

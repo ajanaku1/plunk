@@ -1,4 +1,4 @@
-//! Solana boxes (specs/002-solana-launch/design.md): the auction runs here, the coin lives on Solana.
+//! Solana boxes (specs/002-solana-launch/spec.md): the auction runs here, the coin lives on Solana.
 //! Stored under their own keys, outside the root struct, so adding them needed no state migration.
 use crate::{events, Launchpad, LaunchpadExt};
 use near_sdk::json_types::U128;
