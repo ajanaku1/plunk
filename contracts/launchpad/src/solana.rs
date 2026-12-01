@@ -3,7 +3,9 @@
 use crate::{events, Launchpad, LaunchpadExt};
 use near_sdk::json_types::U128;
 use near_sdk::serde_json::json;
-use crate::types::Phase;
+use crate::bids::Bid;
+use crate::claims::Undo;
+use crate::types::{LaunchBox, Phase};
 use near_sdk::{assert_one_yocto, borsh, bs58, env, near, require, AccountId, Gas, NearToken, Promise, PromiseError};
 
 const CONFIG_KEY: &[u8] = b"sol:cfg";
@@ -128,6 +130,44 @@ impl Launchpad {
         id
     }
 
+    /// Bids with their Solana addresses, for the keeper to deliver coins and relay refunds.
+    pub fn get_sol_bids(&self, box_id: u64, from: u32, limit: u32) -> Vec<SolBidView> {
+        let count = self.boxes.get(&box_id).map_or(0, |b| b.bid_count);
+        (from..count.min(from.saturating_add(limit)))
+            .filter_map(|i| Some(SolBidView { bid: self.bids.get(&(box_id, i))?.clone(), sol_to: sol_to(box_id, i) }))
+            .collect()
+    }
+
+    /// Keeper only: these bids' coins have been sent on Solana.
+    pub fn mark_delivered(&mut self, box_id: u64, bid_ids: Vec<u32>) {
+        self.assert_keeper();
+        require!(sol_box(box_id).is_some_and(|s| s.status == SolStatus::Live), "box not live on solana");
+        for i in &bid_ids {
+            let mut bid = self.bids.get(&(box_id, *i)).cloned().expect("no such bid");
+            require!(bid.tokens.0 > 0 && !bid.coins_paid, "nothing to deliver");
+            bid.coins_paid = true;
+            self.bids.insert((box_id, *i), bid);
+        }
+        events::emit("solana_delivered", &json!({ "box_id": box_id, "bid_ids": bid_ids }));
+    }
+
+    /// Anyone: pays a Solana-only bidder's late credit (kept on their implicit account) to the
+    /// keeper, which sends it on to `sol_to`.
+    pub fn claim_late_for_solana(&mut self, sol_to: String) -> Promise {
+        let me = implicit_of(&sol_to).expect("not a solana address");
+        let amount = self.late.remove(&me).expect("nothing to claim");
+        self.pay_out(me, Some(sol_to), amount, Undo::Late)
+    }
+
+    #[private]
+    pub fn on_keeper_paid(&mut self, to: AccountId, sol_to: String, amount: U128, undo: Undo, #[callback_result] r: Result<(), PromiseError>) {
+        if r.is_err() {
+            self.undo(undo, Some(to), amount.0);
+        } else {
+            events::emit("solana_payout", &json!({ "sol_to": sol_to, "amount": amount }));
+        }
+    }
+
     #[private]
     pub fn on_sol_released(&mut self, box_id: u64, amount: U128, #[callback_result] r: Result<(), PromiseError>) {
         if r.is_err() {
@@ -165,6 +205,36 @@ impl Launchpad {
         require!(config().keeper.is_some_and(|k| k == env::predecessor_account_id()), "keeper only");
     }
 
+    /// Pays NEAR to `to`, unless `to` is the implicit account of `sol_to`: then the wNEAR goes to the
+    /// keeper, which sends it on to that Solana address (the `solana_payout` event names it).
+    pub(crate) fn pay_out(&self, to: AccountId, sol_to: Option<String>, amount: u128, undo: Undo) -> Promise {
+        let Some(addr) = sol_to.filter(|a| implicit_of(a).as_ref() == Some(&to)) else {
+            return self.pay_near(to, amount, undo);
+        };
+        crate::ref_ext::ext_ft::ext(self.config.wnear.clone())
+            .with_attached_deposit(NearToken::from_yoctonear(1))
+            .with_static_gas(GAS_FT)
+            .ft_transfer(config().keeper.expect("solana boxes are off"), U128(amount), Some(format!("plunk to solana {addr}")))
+            .then(Self::ext(env::current_account_id()).with_static_gas(GAS_CALLBACK).on_keeper_paid(to, addr, U128(amount), undo))
+    }
+
+    /// The keeper sends a released raise back (`{"kind":"sol_return","box_id":n}`) when the Solana side
+    /// can't be finished. The box fails and bidders share what came back. Returns false if `msg` isn't one.
+    pub(crate) fn take_return(&mut self, sender: &AccountId, amount: u128, msg: &str) -> bool {
+        let v: near_sdk::serde_json::Value = near_sdk::serde_json::from_str(msg).unwrap_or_default();
+        let Some(box_id) = v["box_id"].as_u64().filter(|_| v["kind"] == "sol_return") else { return false };
+        let Some(mut sb) = sol_box(box_id).filter(|s| s.status == SolStatus::Released) else { return false };
+        if config().keeper.as_ref() != Some(sender) {
+            return false;
+        }
+        sb.status = SolStatus::Returned;
+        sb.returned = U128(amount);
+        put_sol_box(box_id, &sb);
+        self.boxes.get_mut(&box_id).unwrap().phase = Phase::Failed;
+        events::emit("solana_returned", &json!({ "box_id": box_id, "amount": U128(amount) }));
+        true
+    }
+
     /// Hands the pool half of the raise (accepted minus the 1% fee) to the keeper, who swaps it to
     /// USDC on Solana. The fee stays here until `confirm_solana`.
     pub(crate) fn release_sol(&mut self, box_id: u64) -> Promise {
@@ -176,6 +246,23 @@ impl Launchpad {
             .ft_transfer(keeper, U128(amount), Some(format!("plunk box {box_id} to solana")))
             .then(Self::ext(env::current_account_id()).with_static_gas(GAS_CALLBACK).on_sol_released(box_id, U128(amount)))
     }
+}
+
+/// What a bid gets back from a failed Solana box. Before release everything is still here, so the
+/// whole budget. After a return, the accepted part shares what came back (plus the unbooked fee) pro rata.
+pub fn failed_refund(s: &SolBox, bid: &Bid, b: &LaunchBox) -> u128 {
+    if s.status != SolStatus::Returned {
+        return bid.budget.0;
+    }
+    let accepted = b.opening.as_ref().map_or(0, |o| o.accepted_total.0);
+    let back = s.returned.0 + crate::open::raise_fee(accepted);
+    bid.refund.0 + plunk_math::mul_div(bid.budget.0 - bid.refund.0, back, accepted)
+}
+
+#[near(serializers = [json])]
+pub struct SolBidView {
+    pub bid: Bid,
+    pub sol_to: Option<String>,
 }
 
 /// True when a bid can't go into this Solana box: no valid Solana address, or over the cap.
