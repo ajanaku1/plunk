@@ -1,0 +1,129 @@
+# Launch on Solana or NEAR · design (decided 2026-12-01)
+
+Status: design only. Nothing here is built. Items marked UNVERIFIED have not been checked against
+live docs or chains and must be checked before the phase that needs them starts.
+
+## The change in one paragraph
+
+The sealed auction stays on NEAR for every launch. When creating a box, the creator picks where the
+coin lives: **NEAR** (today's flow, unchanged) or **Solana** (new). A Solana box creates its coin
+on Solana, seeds and locks a Meteora pool there, and pays winners and refunds on Solana. Plunk's
+own token, **$PLUNK, launches on Solana** through this new path. $PLUNK holders earn **NEAR**, paid
+either as NEAR on Solana or as native NEAR to a NEAR account the holder links.
+
+This replaces the Solana mirror (`specs/001-plunk-launchpad/solana-mirror.md`,
+`docs/SOLANA-MIRROR.md`). A Solana box needs no bridge, so the Omni Bridge TokenDeployer request is
+no longer on the critical path. Mirror phase A stays in the contract, switched off (`mirror_off`).
+
+## Decisions (owner, 2026-12-01)
+
+| # | Topic | Decision |
+|---|---|---|
+| S1 | Chains | Creator chooses NEAR or Solana per box. Both paths are maintained. |
+| S2 | Solana signer | A Plunk-run keeper holds the Solana key for v1. Launch with a low raise cap per Solana box. Chain signatures later. |
+| S3 | Solana coin extras | Revised 2026-12-01: every Solana coin gets the full fee split, including holders (paid in NEAR, same system as $PLUNK) and buyback (buy on Meteora, then burn or keep). Only the dev sell tax stays NEAR-only. |
+| S4 | $PLUNK | Lives on Solana, launched through the Solana path. |
+| S5 | $PLUNK rewards | Paid in NEAR, funded by **$PLUNK's own trading fees** only. |
+| S6 | Reward destination | Each holder chooses: NEAR on Solana, or native NEAR on a linked NEAR account. |
+| S7 | Solana coins' trading fees | Same model as NEAR (spec FR-016, data-model.md "Split math"): of what Plunk's position earns, the protocol takes 5/80 and the 75/80 dev share follows the creator's `split` (dev / holders / buyback), which can only move away from dev. The remaining 20% of gross is the DEX's on both chains: Rhea on NEAR, Meteora on Solana (owner, 2026-12-01). $PLUNK uses its spec split: 3% fee, holders 1% in NEAR, buyback 0.4%. |
+| S8 | Solana raise cap | 1 SOL per Solana box at launch (value checked in NEAR at bid time). |
+| S9 | $PLUNK reward epoch | Every 12 hours. |
+| S10 | Solana vault | The owner creates and funds it. The key is never committed. |
+
+## Checked 2026-12-01
+
+| Item | Result |
+|---|---|
+| 1Click NEAR → Solana USDC | **Works.** Dry quote from `nep141:wrap.near` to Solana USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`): 1 wNEAR → 3.309 USDC, about 19 s. |
+| NEAR token on Solana | **Exists and 1Click delivers it.** wNEAR SPL mint `3ZLekZYq2qkZiSpnSvabjit34tUkjSwD1JFuW9as9wBG` (asset `1cs_v1:sol:spl:3ZLek…`). Dry quotes: 1 → 0.941, 10 → 9.941, 100 → 99.941, so a flat cost of about 0.059 NEAR per transfer. Small claims on Solana must be batched or held until worth sending. |
+| Solana USDC → wNEAR on NEAR | **Works** (the fee path for $PLUNK rewards): 10 USDC → 2.992 wNEAR, about 22 s. |
+| Solana signature check on NEAR | **Available.** Pinned near-sdk 5.30.1 has `env::ed25519_verify(signature: &[u8; 64], message, public_key: &[u8; 32]) -> bool`, no feature flag needed in wasm. A Solana address is the ed25519 public key itself. |
+
+Source: `https://1click.chaindefuser.com/v0/tokens` and `/v0/quote` with `dry: true`; `~/.cargo/registry/.../near-sdk-5.30.1/src/environment/env.rs:688`. Quotes are prices on that day, not guarantees.
+
+## A Solana box, step by step
+
+1. **Create (NEAR).** `create_box` takes `chain: "near" | "solana"`. A Solana box records the coin
+   metadata, but no NEAR coin contract is deployed. Creation fee as today.
+2. **Bid (NEAR, funded from anywhere).** NEAR wallets bid as today. Solana wallets bid through the
+   1Click path that already exists, with one change: the bidder is identified by a **Solana
+   address**, not a NEAR account (see "Bidder identity").
+3. **Close, reveal, clear (NEAR).** Unchanged.
+4. **Release (NEAR → Solana).** The contract keeps Plunk's 1% fee and releases the LP half of the
+   raise to the keeper's bridge-out account, which swaps it to USDC on Solana through 1Click. Checked 2026-12-01 (see above).
+5. **Mint (Solana).** The keeper creates the SPL coin: fixed 1B supply, 9 decimals, Metaplex
+   metadata with the box image, then revokes the mint and freeze authorities.
+6. **Pool (Solana).** The keeper creates a Meteora DAMM v2 pool (coin / USDC) with half the supply
+   and the USDC, then permanently locks the position (decision D2 from the mirror spec still holds).
+7. **Deliver (Solana).** The keeper sends each winner's coins to their Solana address, then reports
+   back to NEAR: `confirm_solana(box_id, mint, pool, tx_ids)`. The box moves to Open.
+8. **Refund.** Unfilled bids are refunded on the chain they came from. A Solana bidder's refund goes
+   back through 1Click to their Solana address.
+
+A NEAR winner in a Solana box must give a Solana address when bidding. A bid without one is
+refused for a Solana box.
+
+## Bidder identity
+
+Today a bid belongs to a NEAR account, and the cross-chain quote route refuses a recipient without
+one (`app/app/api/xchain/quote/handler.ts:43`). For Solana boxes the contract stores the owner as
+`Owner::Near(AccountId) | Owner::Solana(Pubkey)`. Claims and refunds for a Solana owner are paid out
+by the keeper, never by the owner signing on NEAR, so Solana users never need a NEAR account.
+
+## When a step fails (must be decided before phase 2 ships)
+
+| Fails at | Proposal |
+|---|---|
+| Release (step 4) | Funds never left NEAR. Retry; after 24 h the owner may fail the box, and every bid refunds as in a failed box today. |
+| Mint or pool (5–6) | USDC sits in the keeper vault. The keeper retries. If it cannot finish, the owner sends the USDC back through 1Click and the box refunds pro rata. This is the trust window that S2 accepts. |
+| Deliver (7) | Coins sit in the vault. Retry per winner; `confirm_solana` lists who was paid, and the app shows anyone unpaid. |
+
+The raise cap per Solana box (1 SOL, S8) limits what the trust window can lose.
+
+## $PLUNK rewards
+
+**Where the money comes from (S5).** The keeper claims the fees on $PLUNK's locked Meteora
+position daily (USDC), converts them to NEAR through 1Click, and deposits them into a rewards ledger
+on the NEAR launchpad.
+
+**Who earns.** The keeper snapshots $PLUNK SPL balances several times per epoch at unannounced
+times and credits each holder their **lowest** snapshot, matching the NEAR coin's lowest-balance
+rule so buying just before a snapshot does not pay. Excluded: the pool, the keeper vault and any
+Plunk-owned account. The keeper posts each epoch's allocation to NEAR as a Merkle root; the full
+list is published so anyone can check it.
+
+**How a holder is paid (S6).**
+- **Native NEAR on NEAR.** The holder signs a message with their Solana wallet naming a NEAR
+  account. The NEAR contract checks the ed25519 signature on chain and pays that account. One
+  signature per claim, so the link can't be forged by Plunk (`env::ed25519_verify`, checked).
+- **NEAR on Solana.** The holder signs a claim with their Solana wallet; the keeper submits it to
+  NEAR as a relayer, and 1Click delivers wNEAR (SPL `3ZLek…9wBG`) to their Solana address.
+  Each transfer costs about 0.059 NEAR, so the app sets a minimum claim and shows the cost.
+
+Relaying and conversion costs are taken from the payout and shown before the holder signs.
+
+## What changes, by area
+
+| Area | Change |
+|---|---|
+| Launchpad contract | `chain` on box; `Owner` enum; release to bridge-out; `confirm_solana`; Solana refunds; rewards ledger with Merkle claims and ed25519 check; raise cap for Solana boxes. |
+| Coin contract | None. NEAR boxes keep it. |
+| Keeper | Solana jobs: mint, pool, lock, deliver, refund, fee claim, balance snapshots, Merkle roots, claim relaying. New Solana key in GitHub secrets (D4 policy). |
+| App | Chain picker on Make; Solana wallet connect for bids and claims; Solana box page reads Meteora for price and links out to trade; $PLUNK rewards page with both payout options. |
+| Dependencies | Keeper: `@solana/web3.js`, `@solana/spl-token`, `@meteora-ag/cp-amm-sdk` (approved 2026-11-11), plus Metaplex metadata (needs approval). App: a Solana wallet adapter (needs approval). |
+
+## Phases and done_when
+
+| Phase | Scope | done_when |
+|---|---|---|
+| 1 | Contract: `chain`, `Owner`, release, `confirm_solana`, Solana refunds, cap | Sandbox test: a Solana box clears, releases to bridge-out, confirms, and refunds an unfilled Solana bidder; NEAR boxes' tests unchanged and green. |
+| 2 | Keeper: mint, pool, lock, deliver | On Solana devnet, a scripted box run ends with a locked pool and every winner paid (1Click legs stubbed, D6). |
+| 3 | App: chain picker, Solana bids and claims, Solana box page | A Solana-wallet-only user bids and receives coins on devnet through the app. |
+| 4 | $PLUNK rewards: fee claim, snapshots, ledger, both payouts | Sandbox test: two holders, one paid on NEAR via signature, one relayed to Solana; a holder who bought after the first snapshot earns only from the next epoch. |
+| 5 | Mainnet dry run | One tiny Solana box on mainnet, owner-signed, end to end. |
+
+## Open questions (owner)
+
+1. The size of Plunk's platform share of Solana coins' trading fees (S7).
+2. How the 1 SOL cap is enforced while bids are held in NEAR: proposal is to convert at the
+   1Click quote when the bid lands and refuse bids that would push the box over.
