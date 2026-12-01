@@ -71,6 +71,23 @@ one (`app/app/api/xchain/quote/handler.ts:43`). For Solana boxes the contract st
 `Owner::Near(AccountId) | Owner::Solana(Pubkey)`. Claims and refunds for a Solana owner are paid out
 by the keeper, never by the owner signing on NEAR, so Solana users never need a NEAR account.
 
+## Forwards through 1Click (built 2026-12-01)
+
+The keeper sends two things on to Solana: a released raise (`box:<id>`, to USDC in the vault) and a
+Solana bidder's refund or late credit (`out:<n>`, queued by the contract when the keeper receives it).
+Each forward is recorded on the launchpad (`note_forward` / `finish_forward`, `src/solana_fwd.rs`) and
+the keeper registers the 1Click deposit address on wNEAR in the same transaction as the transfer, so a
+registered address proves the wNEAR went and a re-run never sends twice.
+
+Choices made while building (conservative; owner may change):
+- **Refunds arrive as NEAR on Solana** (wNEAR SPL `3ZLek…`), so the bidder gets back the NEAR value
+  they put in, minus 1Click's ~0.059 NEAR. Not SOL or USDC.
+- **Payouts under 0.1 NEAR are held** for the owner rather than sent; the fee would eat them.
+- **1Click runs on mainnet only.** On testnet the raise uses `SOL_STUB_QUOTE_UNITS` and payouts wait.
+- **The Solana keeper's NEAR account needs a full-access key** (it attaches the storage deposit and
+  1 yocto for `ft_transfer`). It should be a dedicated account holding nothing but funds in transit.
+- A 1Click refund (REFUNDED / FAILED) returns wNEAR to that account and stops for the owner.
+
 ## When a step fails (must be decided before phase 2 ships)
 
 | Fails at | Proposal |
