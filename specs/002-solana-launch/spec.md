@@ -37,6 +37,7 @@ no longer on the critical path. Mirror phase A stays in the contract, switched o
 | 1Click NEAR → Solana USDC | **Works.** Dry quote from `nep141:wrap.near` to Solana USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`): 1 wNEAR → 3.309 USDC, about 19 s. |
 | NEAR token on Solana | **Exists and 1Click delivers it.** wNEAR SPL mint `3ZLekZYq2qkZiSpnSvabjit34tUkjSwD1JFuW9as9wBG` (asset `1cs_v1:sol:spl:3ZLek…`). Dry quotes: 1 → 0.941, 10 → 9.941, 100 → 99.941, so a flat cost of about 0.059 NEAR per transfer. Small claims on Solana must be batched or held until worth sending. |
 | Solana USDC → wNEAR on NEAR | **Works** (the fee path for $PLUNK rewards): 10 USDC → 2.992 wNEAR, about 22 s. |
+| Meteora pool with a Token-2022 coin | **Works on devnet** (2026-12-01, `keeper/devnet-run.ts`, `./verify.sh sol-2`): a Token-2022 mint with on-token metadata, minting off, takes a DAMM v2 pool with the position permanently locked in the creating transaction; winners paid once across two delivery runs. |
 | Solana signature check on NEAR | **Available.** Pinned near-sdk 5.30.1 has `env::ed25519_verify(signature: &[u8; 64], message, public_key: &[u8; 32]) -> bool`, no feature flag needed in wasm. A Solana address is the ed25519 public key itself. |
 
 Source: `https://1click.chaindefuser.com/v0/tokens` and `/v0/quote` with `dry: true`; `~/.cargo/registry/.../near-sdk-5.30.1/src/environment/env.rs:688`. Quotes are prices on that day, not guarantees.
