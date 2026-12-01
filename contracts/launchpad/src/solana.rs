@@ -54,11 +54,11 @@ fn key(prefix: &[u8], parts: &[u64]) -> Vec<u8> {
     k
 }
 
-fn read<T: borsh::BorshDeserialize>(k: &[u8]) -> Option<T> {
+pub(crate) fn read<T: borsh::BorshDeserialize>(k: &[u8]) -> Option<T> {
     env::storage_read(k).map(|b| borsh::from_slice(&b).expect("solana state"))
 }
 
-fn write<T: borsh::BorshSerialize>(k: &[u8], v: &T) {
+pub(crate) fn write<T: borsh::BorshSerialize>(k: &[u8], v: &T) {
     env::storage_write(k, &borsh::to_vec(v).expect("solana state"));
 }
 
@@ -164,6 +164,7 @@ impl Launchpad {
         if r.is_err() {
             self.undo(undo, Some(to), amount.0);
         } else {
+            crate::solana_fwd::queue_payout(&sol_to, amount.0);
             events::emit("solana_payout", &json!({ "sol_to": sol_to, "amount": amount }));
         }
     }
