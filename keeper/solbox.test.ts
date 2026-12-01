@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { boxSeed, chunks, nextStep, pendingDeliveries, POOL_COINS, poolFeeBps, type SolBidView, toSpl, TOTAL_SUPPLY } from './solbox.ts';
+import { boxSeed, chunks, deliveredIds, deliveryMemo, metadataUri, nextStep, pendingDeliveries, POOL_COINS, poolFeeBps, type SolBidView, toSpl, TOTAL_SUPPLY } from './solbox.ts';
 
 const ONE_NEAR_COIN = 10n ** 24n;
 const SOL = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
@@ -50,5 +50,22 @@ describe('box keypair seeds', () => {
     assert.notDeepEqual(boxSeed(k, 1, 'mint'), boxSeed(k, 2, 'mint'));
     assert.notDeepEqual(boxSeed(k, 1, 'mint'), boxSeed(k, 1, 'position'));
     assert.equal(boxSeed(k, 1, 'mint').length, 32);
+  });
+});
+
+describe('delivery memos', () => {
+  it('round-trip, and only for the same box', () => {
+    const memos = [`[24] ${deliveryMemo(3, [0, 4])}`, null, `[20] ${deliveryMemo(31, [9])}; [5] other`, deliveryMemo(3, [7])];
+    assert.deepEqual([...deliveredIds(3, memos)].sort(), [0, 4, 7]);
+    assert.deepEqual([...deliveredIds(31, memos)], [9]);
+    assert.equal(deliveredIds(1, memos).size, 0);
+  });
+});
+
+describe('metadata link', () => {
+  it('keeps a short https URL and drops data URLs and long links', () => {
+    assert.equal(metadataUri('https://x.io/a.png'), 'https://x.io/a.png');
+    assert.equal(metadataUri('data:image/png;base64,AAAA'), '');
+    assert.equal(metadataUri(`https://x.io/${'a'.repeat(200)}`), '');
   });
 });

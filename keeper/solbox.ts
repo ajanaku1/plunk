@@ -57,3 +57,27 @@ export function poolFeeBps(feeBps: number): number {
   if (!Number.isInteger(feeBps) || feeBps < 50 || feeBps > 300) throw new Error(`fee ${feeBps} bps outside 50-300`);
   return feeBps;
 }
+
+/**
+ * Each delivery transaction carries a memo naming the box and bids it paid. Before delivering, the
+ * keeper reads the memos on the box's vault account, so a run that paid on Solana but stopped before
+ * `mark_delivered` on NEAR never pays the same winner twice.
+ */
+export function deliveryMemo(boxId: number, bidIds: number[]): string {
+  return `plunk:deliver:${boxId}:${bidIds.join(',')}`;
+}
+
+/** Bid ids already paid for `boxId`, from RPC memo strings (which come back as "[len] text; [len] text"). */
+export function deliveredIds(boxId: number, memos: (string | null)[]): Set<number> {
+  const out = new Set<number>();
+  const re = new RegExp(`plunk:deliver:${boxId}:([0-9,]+)`, 'g');
+  for (const memo of memos) {
+    for (const m of (memo ?? '').matchAll(re)) for (const id of m[1].split(',')) if (id) out.add(Number(id));
+  }
+  return out;
+}
+
+/** The on-token metadata link: only a short https URL fits in a Solana transaction; anything else is left empty. */
+export function metadataUri(image: string): string {
+  return /^https:\/\/\S+$/.test(image) && image.length <= 200 ? image : '';
+}
