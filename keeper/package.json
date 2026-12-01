@@ -10,7 +10,7 @@
     "harvest": "node harvest.ts",
     "reveal": "node reveal.ts",
     "watch": "node watch.ts",
-    "test": "node --test sealed.test.ts health.test.ts",
+    "test": "node --test sealed.test.ts health.test.ts solbox.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

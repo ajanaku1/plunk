@@ -1,0 +1,59 @@
+/**
+ * Pure helpers for the Solana-box keeper (specs/002-solana-launch/spec.md, phase 2). No network here,
+ * so every rule is unit-tested: what a box needs next, how NEAR coin amounts map to the SPL coin,
+ * and who still has coins to receive.
+ */
+import { createHash } from 'node:crypto';
+
+/** NEAR coins have 24 decimals; the SPL coin has 9 (the most Meteora and most wallets expect). */
+export const NEAR_DECIMALS = 24;
+export const SPL_DECIMALS = 9;
+const SCALE = 10n ** BigInt(NEAR_DECIMALS - SPL_DECIMALS);
+export const TOTAL_SUPPLY = 1_000_000_000n * 10n ** BigInt(SPL_DECIMALS);
+/** Half the supply seeds the pool, matching POOL_COINS on NEAR (open.rs). */
+export const POOL_COINS = TOTAL_SUPPLY / 2n;
+
+export type SolStatus = 'Bidding' | 'Released' | 'Live' | 'Returned';
+export type SolBox = { status: SolStatus; released: string; returned: string; mint: string | null; pool: string | null };
+export type SolBidView = { bid: { id: number; tokens: string; coins_paid: boolean }; sol_to: string | null };
+export type Delivery = { bidId: number; to: string; amount: bigint };
+
+/** A NEAR fill (24 decimals) as SPL units (9 decimals), rounded down; dust stays in the vault. */
+export function toSpl(tokens: string | bigint): bigint {
+  return BigInt(tokens) / SCALE;
+}
+
+/** What the keeper does next for a box: set up coin + pool + confirm, deliver coins, or nothing. */
+export function nextStep(s: SolBox | null): 'setup' | 'deliver' | null {
+  if (s?.status === 'Released') return 'setup';
+  if (s?.status === 'Live') return 'deliver';
+  return null;
+}
+
+/** Winners whose coins have not been delivered yet. A bid without a Solana address can't exist on a Solana box. */
+export function pendingDeliveries(views: SolBidView[]): Delivery[] {
+  return views
+    .filter((v) => !v.bid.coins_paid && BigInt(v.bid.tokens) > 0n && v.sol_to)
+    .map((v) => ({ bidId: v.bid.id, to: v.sol_to as string, amount: toSpl(v.bid.tokens) }))
+    .filter((d) => d.amount > 0n);
+}
+
+export function chunks<T>(xs: T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+}
+
+/**
+ * A 32-byte seed for a box's mint or position keypair, derived from the vault secret. Re-runs get
+ * the same addresses, so a job that stopped halfway finds what it already created.
+ */
+export function boxSeed(vaultSecret: Uint8Array, boxId: number, what: 'mint' | 'position'): Uint8Array {
+  return createHash('sha256').update(vaultSecret).update(`plunk:${what}:${boxId}`).digest();
+}
+
+/** Meteora takes the fee in bps; Plunk boxes allow 0.5–3% (FEE_BPS in types.rs). */
+export function poolFeeBps(feeBps: number): number {
+  if (!Number.isInteger(feeBps) || feeBps < 50 || feeBps > 300) throw new Error(`fee ${feeBps} bps outside 50-300`);
+  return feeBps;
+}
