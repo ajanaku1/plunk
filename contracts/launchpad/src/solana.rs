@@ -3,11 +3,14 @@
 use crate::{events, Launchpad, LaunchpadExt};
 use near_sdk::json_types::U128;
 use near_sdk::serde_json::json;
-use near_sdk::{assert_one_yocto, borsh, bs58, env, near, require, AccountId};
+use crate::types::Phase;
+use near_sdk::{assert_one_yocto, borsh, bs58, env, near, require, AccountId, Gas, NearToken, Promise, PromiseError};
 
 const CONFIG_KEY: &[u8] = b"sol:cfg";
 const BOX_PREFIX: &[u8] = b"sol:box:";
 const TO_PREFIX: &[u8] = b"sol:to:";
+const GAS_FT: Gas = Gas::from_tgas(15);
+const GAS_CALLBACK: Gas = Gas::from_tgas(10);
 
 #[near(serializers = [borsh, json])]
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -123,6 +126,55 @@ impl Launchpad {
         put_sol_box(id, &SolBox { status: SolStatus::Bidding, released: U128(0), returned: U128(0), mint: None, pool: None });
         events::emit("solana_box_created", &json!({ "box_id": id, "max_raise": c.max_raise }));
         id
+    }
+
+    #[private]
+    pub fn on_sol_released(&mut self, box_id: u64, amount: U128, #[callback_result] r: Result<(), PromiseError>) {
+        if r.is_err() {
+            return; // still Bidding: `retry_open` sends it again
+        }
+        let mut sb = sol_box(box_id).expect("solana box");
+        sb.status = SolStatus::Released;
+        sb.released = amount;
+        put_sol_box(box_id, &sb);
+        events::emit("solana_released", &json!({ "box_id": box_id, "amount": amount, "keeper": config().keeper }));
+    }
+
+    /// Keeper only: the coin is minted, the pool is seeded and its position locked on Solana.
+    /// The box opens and the 1% raise fee is booked (held back until now in case of a return).
+    pub fn confirm_solana(&mut self, box_id: u64, mint: String, pool: String) {
+        self.assert_keeper();
+        require!(valid_address(&mint) && valid_address(&pool), "mint and pool must be solana addresses");
+        let mut sb = sol_box(box_id).expect("not a solana box");
+        require!(sb.status == SolStatus::Released, "raise not released");
+        sb.status = SolStatus::Live;
+        sb.mint = Some(mint.clone());
+        sb.pool = Some(pool.clone());
+        put_sol_box(box_id, &sb);
+        let b = self.boxes.get_mut(&box_id).unwrap();
+        b.phase = Phase::Open;
+        b.open_at = env::block_timestamp();
+        let o = b.opening.clone().unwrap_or_default();
+        self.protocol_fees += crate::open::raise_fee(o.accepted_total.0);
+        events::emit("box_opened", &json!({ "box_id": box_id, "price": o.price, "accepted_total": o.accepted_total, "mint": mint, "pool": pool }));
+    }
+}
+
+impl Launchpad {
+    pub(crate) fn assert_keeper(&self) {
+        require!(config().keeper.is_some_and(|k| k == env::predecessor_account_id()), "keeper only");
+    }
+
+    /// Hands the pool half of the raise (accepted minus the 1% fee) to the keeper, who swaps it to
+    /// USDC on Solana. The fee stays here until `confirm_solana`.
+    pub(crate) fn release_sol(&mut self, box_id: u64) -> Promise {
+        let keeper = config().keeper.expect("solana boxes are off");
+        let amount = self.boxes.get(&box_id).and_then(|b| b.opening.as_ref()).map(crate::open::Opening::pool_near).expect("opening state");
+        crate::ref_ext::ext_ft::ext(self.config.wnear.clone())
+            .with_attached_deposit(NearToken::from_yoctonear(1))
+            .with_static_gas(GAS_FT)
+            .ft_transfer(keeper, U128(amount), Some(format!("plunk box {box_id} to solana")))
+            .then(Self::ext(env::current_account_id()).with_static_gas(GAS_CALLBACK).on_sol_released(box_id, U128(amount)))
     }
 }
 
