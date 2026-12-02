@@ -108,7 +108,7 @@ export function BoxView({ id }: { id: number }) {
   }
   const state = stateOf(box, nowNs);
   // a Solana box trades on Meteora and pays winners through the keeper: none of the Rhea panels apply
-  const nearOpen = state === 'open' && !sol;
+  const nearOpen = state === 'open' && sol === null;
   if (cinema && state === 'open') return <Stage box={box} state={state} nowNs={nowNs} cinema startT={cinema.t} onExit={() => setCinema(null)} />;
 
   const claim = async (only?: Bid) => {
@@ -161,10 +161,11 @@ export function BoxView({ id }: { id: number }) {
           <section className="card pad bidcard">
             <Progress box={box} state={state} />
             <div style={{ marginTop: 14 }}>
-              {state === 'bidding' && (sol ? <SolBidPanel box={box} nowNs={nowNs} sw={sw} /> : <BidPanel box={box} nowNs={nowNs} onPlaced={refresh} />)}
+              {state === 'bidding' && sol && <SolBidPanel box={box} nowNs={nowNs} sw={sw} />}
+              {state === 'bidding' && sol === null && <BidPanel box={box} nowNs={nowNs} onPlaced={refresh} />}
               {state === 'reveal' && <RevealPanel box={box} onRevealed={refresh} />}
               {state === 'opening' && <OpeningPanel box={box} onStep={refresh} />}
-              {(nearOpen || (state === 'failed' && !sol)) && <ClaimsPanel box={box} state={state} bids={bids} onClaimAll={() => void claim()} busy={busy} />}
+              {(nearOpen || (state === 'failed' && sol === null)) && <ClaimsPanel box={box} state={state} bids={bids} onClaimAll={() => void claim()} busy={busy} />}
               {claimError && <p className="err">{claimError}</p>}
               {error && <p className="err">Refresh failed: {error}</p>}
             </div>

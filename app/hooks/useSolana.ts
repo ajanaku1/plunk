@@ -22,7 +22,8 @@ export function useSolBox(boxId: number, refreshKey: unknown): { sol: SolBox | n
         setRows(r);
       }
     };
-    load().catch(() => live && setSol(null));
+    // on a failed read stay unknown (no bid panel) rather than guess NEAR; the next refresh retries
+    load().catch(() => undefined);
     return () => {
       live = false;
     };
