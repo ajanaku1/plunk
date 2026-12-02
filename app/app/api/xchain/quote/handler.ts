@@ -7,7 +7,7 @@
  */
 import type { LaunchBox } from '@/lib/launchpad';
 import { implicitOf, type SolBox, validSolAddress } from '@/lib/solana';
-import { beforeCutoff, ONE_CLICK, type Quote, type QuoteBody, type QuoteInput, quoteBody, validAccountId } from '@/lib/xchain';
+import { beforeCutoff, oneClickUrl, type Quote, type QuoteBody, type QuoteInput, quoteBody, validAccountId } from '@/lib/xchain';
 
 export type Deps = {
   launchpadId: string;
@@ -62,6 +62,6 @@ export async function handleQuote(raw: unknown, d: Deps): Promise<Reply> {
 }
 
 export async function postOneClick(body: QuoteBody): Promise<{ status: number; json: unknown }> {
-  const r = await fetch(`${ONE_CLICK}/v0/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(`${oneClickUrl()}/v0/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, json: await r.json().catch(() => null) };
 }

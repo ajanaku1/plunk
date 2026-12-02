@@ -3,6 +3,7 @@
  * Mirrors contracts/launchpad/src/solana.rs so the app sends what the contract accepts.
  */
 import { PublicKey } from '@solana/web3.js';
+import type { Bid } from '@/lib/launchpad';
 
 export type SolStatus = 'Bidding' | 'Released' | 'Live' | 'Returned';
 
@@ -24,5 +25,15 @@ export function validSolAddress(s: string): boolean {
  * their bids, late credits and refunds stay their own without them needing a NEAR account.
  */
 export function implicitOf(addr: string): string {
-  return Buffer.from(new PublicKey(addr).toBytes()).toString('hex');
+  return Array.from(new PublicKey(addr).toBytes(), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** `get_sol_bids`: each bid with the Solana address its coins go to. */
+export type SolBidView = { bid: Bid; sol_to: string | null };
+
+/** What one Solana address won in a box, and how much of it the keeper has already sent. */
+export function deliveriesFor(rows: SolBidView[], addr: string): { won: bigint; sent: bigint } {
+  return rows
+    .filter((r) => r.sol_to === addr)
+    .reduce((t, { bid }) => ({ won: t.won + BigInt(bid.tokens), sent: bid.coins_paid ? t.sent + BigInt(bid.tokens) : t.sent }), { won: 0n, sent: 0n });
 }

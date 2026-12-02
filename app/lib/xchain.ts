@@ -5,6 +5,14 @@
  */
 
 export const ONE_CLICK = 'https://1click.chaindefuser.com';
+/**
+ * Server side only: where quotes and status go. `ONE_CLICK_URL` points a testnet run at a stand-in
+ * (phase 3 check, specs/002 D6); `NEXT_PUBLIC_XCHAIN_STUB=1` shows the cross-chain panels on testnet.
+ */
+export function oneClickUrl(): string {
+  return process.env.ONE_CLICK_URL || ONE_CLICK;
+}
+export const xchainLive = (network: string): boolean => network === 'mainnet' || process.env.NEXT_PUBLIC_XCHAIN_STUB === '1';
 /** Quotes stop this long before close: 1Click can take up to 15 minutes (FR-027). */
 export const CUTOFF_MS = 5 * 60 * 1000;
 
