@@ -1,3 +1,10 @@
+allowBuilds:
+  bufferutil: false
+  utf-8-validate: false
+minimumReleaseAgeExclude:
+  - '@playwright/test@1.65.2'
+  - playwright-core@1.65.2
+  - playwright@1.65.2
 # drand-client 1.2.5 imports @noble/hashes without declaring it; pnpm 11 reads this file, not package.json, for the fix.
 packageExtensions:
   drand-client@1.2.5:
