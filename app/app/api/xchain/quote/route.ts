@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { launchpadId, networkId, rpcUrls } from '@/config';
 import { makeRpc } from '@/lib/rpc';
 import type { Config, LaunchBox } from '@/lib/launchpad';
+import type { SolBox } from '@/lib/solana';
 import { ONE_CLICK } from '@/lib/xchain';
 import { handleQuote, postOneClick } from './handler';
 
@@ -25,6 +26,7 @@ export async function POST(req: Request): Promise<NextResponse> {
       launchpadId,
       wnear: await wnear(),
       getBox: async (id) => (await rpc.callFunction({ contractId: launchpadId, method: 'get_box', args: { id } })) as LaunchBox | null,
+      getSolBox: async (id) => (await rpc.callFunction({ contractId: launchpadId, method: 'get_sol_box', args: { box_id: id } })) as SolBox | null,
       accountExists: (id) => rpc.viewAccount({ accountId: id }).then(() => true, () => false),
       oneClick: postOneClick,
       now: Date.now,

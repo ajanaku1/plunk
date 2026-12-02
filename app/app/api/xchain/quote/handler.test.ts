@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LaunchBox } from '@/lib/launchpad';
 import { beforeCutoff, bidMsg, originTokens, quoteBody, toUnits, validAccountId } from '@/lib/xchain';
+import { implicitOf, validSolAddress } from '@/lib/solana';
 import { type Deps, handleQuote, parseInput } from './handler';
 
 const NOW = Date.UTC(2026, 10, 10, 12, 0, 0);
@@ -17,6 +18,7 @@ function deps(over: Partial<Deps> = {}): Deps & { calls: unknown[] } {
     launchpadId: 'plunk.near',
     wnear: 'wrap.near',
     getBox: async () => box(),
+    getSolBox: async () => null,
     accountExists: async (id) => id === 'mia.near',
     oneClick: async (b) => {
       calls.push(b);
@@ -87,5 +89,32 @@ describe('xchain quote (FR-027)', () => {
     expect(toUnits('0.5', 6)).toBe('500000');
     expect(toUnits('0', 6)).toBeNull();
     expect(toUnits('abc', 6)).toBeNull();
+  });
+
+  describe('Solana boxes', () => {
+    const SOL = '8jKmsPp1ZLBHEHS1SqemHdQ6LJCyu4E9M657vE7GSy6a';
+    const solBox = { status: 'Bidding', released: '0', returned: '0', mint: null, pool: null } as const;
+    const solDeps = () => deps({ getSolBox: async () => solBox, accountExists: async () => false });
+
+    it('a Solana-only bidder bids as their implicit account and names where the coins go', async () => {
+      const d = solDeps();
+      const r = await handleQuote({ ...good, recipient: undefined, solTo: SOL }, d);
+      expect(r.status).toBe(200);
+      const msg = JSON.parse((d.calls[0] as { customRecipientMsg: string }).customRecipientMsg);
+      expect(msg).toEqual({ box_id: '7', kind: 'xchain', recipient: implicitOf(SOL), sol_to: SOL });
+      expect(implicitOf(SOL)).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('refuses a Solana box bid without a Solana address, and a NEAR box bid with one', async () => {
+      expect((await handleQuote(good, solDeps())).status).toBe(400);
+      expect((await handleQuote({ ...good, solTo: SOL }, deps())).status).toBe(400);
+      expect(parseInput({ ...good, solTo: 'not-a-key' })).toBe('solTo must be a Solana address');
+    });
+
+    it('checks Solana addresses the way the contract does', () => {
+      expect(validSolAddress(SOL)).toBe(true);
+      expect(validSolAddress('mia.near')).toBe(false);
+      expect(validSolAddress('1'.repeat(44))).toBe(false);
+    });
   });
 });

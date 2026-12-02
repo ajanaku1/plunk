@@ -16,6 +16,8 @@ export type QuoteInput = {
   amount: string;
   refundTo: string;
   recipient: string;
+  /** Solana boxes only: where the coins (and any refund) go. */
+  solTo?: string;
   dry: boolean;
 };
 
@@ -48,8 +50,8 @@ export type Quote = {
 export type Status = { status: string; updatedAt?: string; swapDetails?: Record<string, unknown> };
 
 /** The bid msg the launchpad parses (contracts/launchpad.md). `box_id` travels as a string, as 1Click sends it. */
-export function bidMsg(boxId: number, recipient: string): string {
-  return JSON.stringify({ box_id: String(boxId), kind: 'xchain', recipient });
+export function bidMsg(boxId: number, recipient: string, solTo?: string): string {
+  return JSON.stringify({ box_id: String(boxId), kind: 'xchain', recipient, ...(solTo ? { sol_to: solTo } : {}) });
 }
 
 /** True while a quote may still be made: more than 5 minutes before close. */
@@ -72,7 +74,7 @@ export function quoteBody(input: QuoteInput, launchpadId: string, wnear: string,
     refundType: 'ORIGIN_CHAIN',
     recipient: launchpadId,
     recipientType: 'DESTINATION_CHAIN',
-    customRecipientMsg: bidMsg(input.boxId, input.recipient),
+    customRecipientMsg: bidMsg(input.boxId, input.recipient, input.solTo),
     deadline: new Date(deadlineMs).toISOString(),
   };
 }
