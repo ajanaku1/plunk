@@ -84,7 +84,8 @@ test('a Solana-wallet-only user bids through the app and receives the coins on d
     await page.getByRole('button', { name: 'Connect E2E Wallet' }).click();
     await page.locator('#solamt').fill('0.01');
     await page.getByRole('button', { name: 'Bid 0.01 SOL' }).click();
-    await expect(page.getByTestId('sol-bid-status')).toHaveText('waiting for deposit', { timeout: 60_000 });
+    // before the deposit lands: shown until the first status poll answers, then the stand-in's status
+    await expect(page.getByTestId('sol-bid-status')).toHaveText(/^(waiting for deposit|PENDING_DEPOSIT)$/, { timeout: 60_000 });
     expect(await conn.getBalance(new PublicKey(deposit))).toBe(10_000_000); // the wallet's 0.01 SOL reached the deposit address
     expect(JSON.parse(stub.msg)).toEqual({ box_id: String(boxId), kind: 'xchain', recipient: implicitOf(bidder.publicKey.toBase58()), sol_to: bidder.publicKey.toBase58() });
 

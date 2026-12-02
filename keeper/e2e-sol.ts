@@ -83,7 +83,15 @@ async function settle(boxId: string): Promise<unknown> {
   const id = Number(boxId);
   const { reveal_end } = await view<{ reveal_end: number }>('get_public_totals', { box_id: id });
   while (Date.now() * 1e6 < reveal_end + 5e9) await sleep(5_000);
-  await stub().callFunction({ contractId: LAUNCHPAD, methodName: 'open', args: { box_id: id }, gas: GAS * 3n });
+  // block time can trail this clock: retry `open` ("reveal not over") while the box is still bidding
+  for (let i = 0; (await view<{ phase: string }>('get_box', { id })).phase === 'Bidding'; i++) {
+    try {
+      await stub().callFunction({ contractId: LAUNCHPAD, methodName: 'open', args: { box_id: id }, gas: GAS * 3n });
+    } catch (e) {
+      if (i >= 5) throw e;
+      await sleep(10_000);
+    }
+  }
   const quoteMint = await testUsdc(vault());
   for (let i = 0; i < 4; i++) {
     const sol = await view<SolBox>('get_sol_box', { box_id: id });
