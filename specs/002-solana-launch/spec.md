@@ -136,7 +136,7 @@ Relaying and conversion costs are taken from the payout and shown before the hol
 |---|---|---|
 | 1 | Contract: `chain`, `Owner`, release, `confirm_solana`, Solana refunds, cap | Sandbox test: a Solana box clears, releases to bridge-out, confirms, and refunds an unfilled Solana bidder; NEAR boxes' tests unchanged and green. |
 | 2 | Keeper: mint, pool, lock, deliver | On Solana devnet, a scripted box run ends with a locked pool and every winner paid (1Click legs stubbed, D6). |
-| 3 | App: chain picker, Solana bids and claims, Solana box page | A Solana-wallet-only user bids and receives coins on devnet through the app. |
+| 3 | App: chain picker, Solana bids and claims, Solana box page | A Solana-wallet-only user bids and receives coins on devnet through the app. 1Click stood in (owner, 2026-12-02, as D6): `app/e2e/solana-bid.spec.ts` on plunk.testnet + devnet, `./verify.sh sol-3`. The real 1Click leg is checked in phase 5. |
 | 4 | $PLUNK rewards: fee claim, snapshots, ledger, both payouts | Sandbox test: two holders, one paid on NEAR via signature, one relayed to Solana; a holder who bought after the first snapshot earns only from the next epoch. |
 | 5 | Mainnet dry run | One tiny Solana box on mainnet, owner-signed, end to end. |
 
