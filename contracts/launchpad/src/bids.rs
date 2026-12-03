@@ -131,7 +131,7 @@ impl FungibleTokenReceiver for Launchpad {
         if env::predecessor_account_id() != self.config.wnear {
             return PromiseOrValue::Value(amount);
         }
-        if self.take_return(&sender_id, amount.0, &msg) {
+        if self.take_return(&sender_id, amount.0, &msg) || self.take_rewards(amount.0, &msg) {
             return PromiseOrValue::Value(U128(0));
         }
         if let Err(to) = parse_msg(&sender_id, &msg).and_then(|p| self.place_bid(&sender_id, amount.0, p)) {

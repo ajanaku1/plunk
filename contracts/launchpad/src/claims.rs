@@ -22,6 +22,7 @@ pub enum Undo {
     Coins { box_id: u64, bid_id: u32 },
     Refund { box_id: u64, bid_id: u32 },
     Late,
+    Reward { epoch: u64, sol_addr: String, amount: U128 },
 }
 
 #[near]
@@ -134,6 +135,7 @@ impl Launchpad {
                     self.bids.insert((box_id, bid_id), b);
                 }
             }
+            Undo::Reward { epoch, sol_addr, amount } => crate::rewards::unclaim(epoch, &sol_addr, amount.0),
             Undo::Late => {
                 let to = to.expect("late payout has a recipient");
                 let prev = self.late.get(&to).copied().unwrap_or(0);
