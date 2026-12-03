@@ -1,31 +1,14 @@
 /**
  * $PLUNK rewards (specs/002-solana-launch/spec.md, "$PLUNK rewards"): pure rules, no network.
- * Each holder earns from their LOWEST balance across an epoch's snapshots, so buying just before a
- * snapshot pays nothing; anyone missing from a snapshot had 0 then. The epoch's allocation goes to
- * NEAR as a Merkle root that contracts/launchpad/src/rewards.rs checks claims against.
+ * The contract keeps each holder's lowest balance across an epoch's snapshots (snapshots.rs); the
+ * keeper splits the epoch's NEAR pro rata to those and posts the allocation as a Merkle root that
+ * contracts/launchpad/src/rewards.rs checks claims against.
  */
 import { createHash } from 'node:crypto';
 import { PublicKey } from '@solana/web3.js';
 
-export type Snapshot = Map<string, bigint>;
 export type Allocation = { addr: string; amount: bigint };
 export type Tree = { root: string; leaves: Buffer[]; levels: Buffer[][] };
-
-/** Lowest balance per holder over every snapshot, without the excluded accounts (pool, vault, Plunk). */
-export function lowestBalances(snaps: Snapshot[], excluded: Set<string>): Map<string, bigint> {
-  const low = new Map<string, bigint>();
-  if (snaps.length === 0) return low;
-  for (const addr of snaps[0].keys()) {
-    if (excluded.has(addr)) continue;
-    let min = snaps[0].get(addr) ?? 0n;
-    for (const s of snaps) {
-      const bal = s.get(addr) ?? 0n;
-      if (bal < min) min = bal;
-    }
-    if (min > 0n) low.set(addr, min);
-  }
-  return low;
-}
 
 /** `total` split pro rata to lowest balances, rounded down; the dust stays in the fund. */
 export function allocate(low: Map<string, bigint>, total: bigint): Allocation[] {

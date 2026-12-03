@@ -84,8 +84,9 @@ checksh sol-2   "Solana devnet run: coin with minting off, pool locked for good,
 checksh sol-2   "Solana refunds: a testnet Solana box under its minimum fails and the keeper claims the bidder's refund (needs ~/.config/plunk-testnet keys)" 'cd keeper && node e2e-sol.ts refundrun 2>&1 | grep -q "REFUND RUN PASSED"'
 checksh sol-3   "Solana bid through the app: fake Solana wallet bids on a testnet Solana box, 1Click stood in, keeper pays the coins on devnet (needs ~/.config/plunk-testnet keys)" 'cd app && pnpm exec playwright test'
 ctest   sol-4   "\$PLUNK rewards ledger: keeper-only epochs in order, never more than funded, same Merkle tree as the keeper" -p plunk-launchpad --test rewards
+ctest   sol-4   "\$PLUNK snapshots on chain: lowest balance per epoch, a late buyer or a missed snapshot earns nothing that epoch" -p plunk-launchpad --test snapshots
 ctest   sol-4   "\$PLUNK rewards sandbox: one holder paid native NEAR by signature, one relayed to Solana, a late buyer earns only from the next epoch" -p integration --test rewards -- --ignored
-checksh sol-4   "\$PLUNK rewards keeper: lowest-balance allocation, Merkle proofs, claim message signed as the contract expects" 'cd keeper && pnpm -s typecheck && node --test rewards.test.ts'
+checksh sol-4   "\$PLUNK rewards keeper: pro-rata allocation, Merkle proofs, claim message signed as the contract expects" 'cd keeper && pnpm -s typecheck && node --test rewards.test.ts'
 checksh phase-6 "README has do-X-see-Y steps, NEAR tech list, unaudited, design-origin disclosure (FR-032)" 'test -f README.md && grep -qi "unaudited" README.md && grep -qi "darkroom" README.md && grep -qiE "near intents|1click" README.md && grep -qiE "see:" README.md'
 check   phase-6 "LICENSE present (Q-014)" test -s LICENSE
 checksh phase-6 "contract files gitignored (local tracking)" 'for f in design.md Goal.md prompt.md plan.md; do grep -qx "$f" .gitignore || exit 1; done'

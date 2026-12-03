@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { PublicKey } from '@solana/web3.js';
-import { allocate, claimMessage, lowestBalances, node, proof, tree } from './rewards.ts';
+import { allocate, claimMessage, node, proof, tree } from './rewards.ts';
 
 const N = 10n ** 24n;
 const LP = 'plunk.test.near';
@@ -19,15 +19,7 @@ function seedKey(fill: number): { priv: ReturnType<typeof createPrivateKey>; add
   return { priv, addr: new PublicKey(createPublicKey(priv).export({ format: 'der', type: 'spki' }).subarray(-32)).toBase58() };
 }
 
-describe('who earns', () => {
-  it('a holder who bought after the first snapshot earns nothing this epoch', () => {
-    const snaps = [new Map([[A, 10n]]), new Map([[A, 10n], [B, 50n]])];
-    assert.deepEqual([...lowestBalances(snaps, new Set())], [[A, 10n]]);
-  });
-  it('earns from the lowest snapshot, and excluded accounts earn nothing', () => {
-    const snaps = [new Map([[A, 10n], [B, 9n], ['pool', 99n]]), new Map([[A, 4n], [B, 9n], ['pool', 99n]])];
-    assert.deepEqual([...lowestBalances(snaps, new Set(['pool']))], [[A, 4n], [B, 9n]]);
-  });
+describe('allocation', () => {
   it('splits pro rata, rounding down', () => {
     assert.deepEqual(allocate(new Map([[A, 1n], [B, 2n]]), 10n), [{ addr: A, amount: 3n }, { addr: B, amount: 6n }]);
     assert.deepEqual(allocate(new Map(), 10n), []);
