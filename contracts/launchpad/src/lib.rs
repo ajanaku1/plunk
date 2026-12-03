@@ -10,6 +10,7 @@ pub mod open;
 mod events;
 pub mod ref_ext;
 pub mod rewards;
+pub mod snapshots;
 pub mod solana;
 pub mod solana_fwd;
 pub mod types;

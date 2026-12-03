@@ -37,6 +37,11 @@ fn fund() -> u128 {
     read(FUND_KEY).unwrap_or(0)
 }
 
+/// The next epoch the keeper posts, and the one snapshots are being taken for.
+pub fn next_epoch() -> u64 {
+    read(NEXT_KEY).unwrap_or(0)
+}
+
 pub fn epoch(n: u64) -> Option<Epoch> {
     read(&epoch_key(n))
 }
@@ -89,7 +94,7 @@ impl Launchpad {
 
     /// The next epoch number the keeper posts.
     pub fn get_next_reward_epoch(&self) -> u64 {
-        read(NEXT_KEY).unwrap_or(0)
+        next_epoch()
     }
 
     pub fn reward_claimed(&self, epoch: u64, sol_addr: String) -> bool {
@@ -99,7 +104,7 @@ impl Launchpad {
     /// Keeper only: posts the next epoch's Merkle root, taking `total` from the fund.
     pub fn post_reward_epoch(&mut self, epoch: u64, root: String, total: U128) {
         self.assert_keeper();
-        let next: u64 = read(NEXT_KEY).unwrap_or(0);
+        let next = next_epoch();
         require!(epoch == next, "epochs are posted in order");
         hex32(&root);
         require!(total.0 <= fund(), "total is more than the fund");
