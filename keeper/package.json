@@ -11,7 +11,7 @@
     "reveal": "node reveal.ts",
     "watch": "node watch.ts",
     "solbox": "node soljob.ts",
-    "test": "node --test sealed.test.ts health.test.ts solbox.test.ts oneclick.test.ts forward.test.ts",
+    "test": "node --test sealed.test.ts health.test.ts solbox.test.ts oneclick.test.ts forward.test.ts rewards.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
