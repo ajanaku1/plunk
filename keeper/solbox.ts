@@ -15,7 +15,10 @@ export const POOL_COINS = TOTAL_SUPPLY / 2n;
 
 export type SolStatus = 'Bidding' | 'Released' | 'Live' | 'Returned';
 export type SolBox = { status: SolStatus; released: string; returned: string; mint: string | null; pool: string | null };
-export type SolBidView = { bid: { id: number; tokens: string; coins_paid: boolean }; sol_to: string | null };
+export type SolBidView = {
+  bid: { id: number; budget: string; tokens: string; refund: string; coins_paid: boolean; refund_paid: boolean };
+  sol_to: string | null;
+};
 export type Delivery = { bidId: number; to: string; amount: bigint };
 
 /** A NEAR fill (24 decimals) as SPL units (9 decimals), rounded down; dust stays in the vault. */
@@ -36,6 +39,18 @@ export function pendingDeliveries(views: SolBidView[]): Delivery[] {
     .filter((v) => !v.bid.coins_paid && BigInt(v.bid.tokens) > 0n && v.sol_to)
     .map((v) => ({ bidId: v.bid.id, to: v.sol_to as string, amount: toSpl(v.bid.tokens) }))
     .filter((d) => d.amount > 0n);
+}
+
+/**
+ * Bids whose NEAR refund nobody has claimed. A Solana-only bidder can't sign on NEAR, so the keeper
+ * calls `claim_bid` for them (anyone may) and the contract routes the wNEAR to the keeper to send on.
+ * Open: the unfilled part. Failed: the budget (or its share of a returned raise, at most the budget).
+ */
+export function pendingRefunds(phase: string, views: SolBidView[]): number[] {
+  if (phase !== 'Open' && phase !== 'Failed') return [];
+  return views
+    .filter((v) => v.sol_to && !v.bid.refund_paid && BigInt(phase === 'Open' ? v.bid.refund : v.bid.budget) > 0n)
+    .map((v) => v.bid.id);
 }
 
 export function chunks<T>(xs: T[], n: number): T[][] {

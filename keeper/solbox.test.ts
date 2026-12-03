@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { boxSeed, chunks, deliveredIds, deliveryMemo, metadataUri, nextStep, pendingDeliveries, POOL_COINS, poolFeeBps, type SolBidView, toSpl, TOTAL_SUPPLY } from './solbox.ts';
+import { boxSeed, chunks, deliveredIds, deliveryMemo, metadataUri, nextStep, pendingDeliveries, pendingRefunds, POOL_COINS, poolFeeBps, type SolBidView, toSpl, TOTAL_SUPPLY } from './solbox.ts';
 
 const ONE_NEAR_COIN = 10n ** 24n;
 const SOL = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 
 function view(id: number, coins: bigint, paid = false, to: string | null = SOL): SolBidView {
-  return { bid: { id, tokens: (coins * ONE_NEAR_COIN).toString(), coins_paid: paid }, sol_to: to };
+  return { bid: { id, budget: '0', tokens: (coins * ONE_NEAR_COIN).toString(), refund: '0', coins_paid: paid, refund_paid: false }, sol_to: to };
+}
+
+function refundView(id: number, budget: string, refund: string, refundPaid = false, to: string | null = SOL): SolBidView {
+  return { bid: { id, budget, tokens: '0', refund, coins_paid: false, refund_paid: refundPaid }, sol_to: to };
 }
 
 describe('amounts', () => {
@@ -40,6 +44,20 @@ describe('what to do next', () => {
   });
   it('batches', () => {
     assert.deepEqual(chunks([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+  });
+});
+
+describe('refunds to claim for Solana bidders', () => {
+  const rows = [refundView(0, '5', '2'), refundView(1, '5', '0'), refundView(2, '5', '2', true), refundView(3, '5', '2', false, null)];
+  it('in an Open box, the unclaimed unfilled part of bids with a Solana address', () => {
+    assert.deepEqual(pendingRefunds('Open', rows), [0]);
+  });
+  it('in a Failed box, every unclaimed bid with a Solana address', () => {
+    assert.deepEqual(pendingRefunds('Failed', rows), [0, 1]);
+  });
+  it('nothing before the box settles', () => {
+    assert.deepEqual(pendingRefunds('Bidding', rows), []);
+    assert.deepEqual(pendingRefunds('Opening', rows), []);
   });
 });
 

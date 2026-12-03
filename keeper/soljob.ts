@@ -2,6 +2,7 @@
  * Solana-box keeper (specs/002-solana-launch/spec.md, phase 2). For each Solana box:
  *   Released -> make the coin, make and lock the pool, `confirm_solana` on NEAR.
  *   Live     -> pay winners their coins on Solana, `mark_delivered` on NEAR.
+ *   Open/Failed -> `claim_bid` each Solana bidder's unclaimed refund (they can't sign on NEAR).
  * Then sends each Solana bidder's refund on as NEAR on Solana. Both 1Click legs run on mainnet only
  * (1Click has no testnet); elsewhere the raise uses SOL_STUB_QUOTE_UNITS and payouts wait.
  * Env: NEAR_NETWORK, LAUNCHPAD_ID, SOL_KEEPER_ACCOUNT, SOL_KEEPER_KEY (a full-access key: the
@@ -14,10 +15,10 @@ import { Account, JsonRpcProvider } from 'near-api-js';
 import { type FwdCtx, runForward } from './forward.ts';
 import { MIN_PAYOUT, SOL_USDC, SOL_WNEAR } from './oneclick.ts';
 import { boxMint, deliver, ensureCoin, ensurePool } from './solana.ts';
-import { nextStep, pendingDeliveries, type SolBidView, type SolBox } from './solbox.ts';
+import { nextStep, pendingDeliveries, pendingRefunds, type SolBidView, type SolBox } from './solbox.ts';
 
 type KeyPairString = `ed25519:${string}`;
-type BoxView = { id: number; fee_bps: number; bid_count: number; meta: { name: string; ticker: string; image: string } };
+type BoxView = { id: number; phase: string; fee_bps: number; bid_count: number; meta: { name: string; ticker: string; image: string } };
 type Ctx = FwdCtx & { conn: Connection; vault: Keypair; quoteMint: PublicKey; live: boolean };
 type Payout = { id: number; sol_to: string; amount: string };
 
@@ -69,14 +70,30 @@ async function setup(c: Ctx, box: BoxView, sol: SolBox): Promise<void> {
   console.log(`box ${box.id}: coin ${args.mint}, locked pool ${args.pool}`);
 }
 
-async function deliverBox(c: Ctx, box: BoxView): Promise<void> {
+async function solBids(c: Ctx, box: BoxView): Promise<SolBidView[]> {
   const views: SolBidView[] = [];
   for (let from = 0; from < box.bid_count; from += PAGE) views.push(...(await view<SolBidView[]>(c, 'get_sol_bids', { box_id: box.id, from, limit: PAGE })));
+  return views;
+}
+
+async function deliverBox(c: Ctx, box: BoxView, views: SolBidView[]): Promise<void> {
   const owed = pendingDeliveries(views);
   if (owed.length === 0) return;
   const paid = await deliver(c.conn, c.vault, box.id, boxMint(c.vault, box.id).publicKey, owed);
   await c.near.callFunction({ contractId: c.launchpad, methodName: 'mark_delivered', args: { box_id: box.id, bid_ids: paid }, gas: GAS });
   console.log(`box ${box.id}: delivered to ${paid.length} winner(s)`);
+}
+
+/** Claims each unclaimed Solana refund; the launchpad sends the wNEAR to the keeper. Returns how many failed. */
+async function claimRefunds(c: Ctx, box: BoxView, views: SolBidView[]): Promise<number> {
+  let failed = 0;
+  for (const bid_id of pendingRefunds(box.phase, views)) {
+    failed += await attempt(`box ${box.id} bid ${bid_id} refund`, async () => {
+      await c.near.callFunction({ contractId: c.launchpad, methodName: 'claim_bid', args: { box_id: box.id, bid_id }, gas: GAS });
+      console.log(`box ${box.id}: claimed bid ${bid_id}'s refund for Solana`);
+    });
+  }
+  return failed;
 }
 
 /** Sends Solana bidders' refunds on through 1Click as NEAR on Solana. Returns how many failed. */
@@ -100,6 +117,29 @@ async function forwardPayouts(c: Ctx): Promise<number> {
   }
 }
 
+/** Runs one step; logs and counts a failure instead of stopping the job. */
+async function attempt(label: string, step: () => Promise<number | void>): Promise<number> {
+  try {
+    return (await step()) ?? 0;
+  } catch (e) {
+    console.error(`${label} failed:`, e instanceof Error ? e.message : e);
+    return 1;
+  }
+}
+
+/** One box's keeper work; a failed setup or delivery doesn't hold back refunds. Returns how many steps failed. */
+async function runBox(c: Ctx, box: BoxView, sol: SolBox): Promise<number> {
+  const step = nextStep(sol);
+  let failed = step === 'setup' ? await attempt(`box ${box.id} (setup)`, () => setup(c, box, sol)) : 0;
+  if (box.phase !== 'Open' && box.phase !== 'Failed') return failed;
+  let views: SolBidView[] = [];
+  failed += await attempt(`box ${box.id} (read bids)`, async () => {
+    views = await solBids(c, box);
+  });
+  if (step === 'deliver') failed += await attempt(`box ${box.id} (deliver)`, () => deliverBox(c, box, views));
+  return failed + (await claimRefunds(c, box, views));
+}
+
 async function main(): Promise<void> {
   const url = RPC[env('NEAR_NETWORK')];
   if (!url) throw new Error('NEAR_NETWORK must be testnet or mainnet');
@@ -114,16 +154,7 @@ async function main(): Promise<void> {
     quoteMint: new PublicKey(env('SOL_QUOTE_MINT')),
   };
   let failed = 0;
-  for (const { box, sol } of await solBoxes(c)) {
-    const step = nextStep(sol);
-    try {
-      if (step === 'setup') await setup(c, box, sol);
-      if (step === 'deliver') await deliverBox(c, box);
-    } catch (e) {
-      failed += 1;
-      console.error(`box ${box.id} (${step}) failed:`, e instanceof Error ? e.message : e);
-    }
-  }
+  for (const { box, sol } of await solBoxes(c)) failed += await runBox(c, box, sol);
   failed += c.live ? await forwardPayouts(c) : 0;
   if (failed > 0) process.exitCode = 1;
 }

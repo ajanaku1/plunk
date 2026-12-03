@@ -6,6 +6,7 @@
  *   standin <boxId> <yocto> <msg>  what 1Click would do: wNEAR into the launchpad with the app's bid msg
  *   settle <boxId>               wait for close, open, run the Solana keeper until the winner is paid
  *   coins <boxId> <owner>        the box coin balance of a Solana address
+ *   refundrun                    a Solana box bid under its minimum fails; the keeper claims the refund
  * Env: E2E_KEYS (default ~/.config/plunk-testnet) holding oneclick-stub.key, solkeeper.key and
  * devnet-vault.json; testnet burn keys only, never in the repo.
  */
@@ -79,8 +80,8 @@ function runKeeper(quoteMint: PublicKey): void {
   execFileSync('node', ['soljob.ts'], { cwd: import.meta.dirname, env, stdio: ['ignore', 'inherit', 'inherit'] });
 }
 
-async function settle(boxId: string): Promise<unknown> {
-  const id = Number(boxId);
+/** Waits for the box to close and opens it (Open, or Failed under its minimum). */
+async function openWhenClosed(id: number): Promise<void> {
   const { reveal_end } = await view<{ reveal_end: number }>('get_public_totals', { box_id: id });
   while (Date.now() * 1e6 < reveal_end + 5e9) await sleep(5_000);
   // block time can trail this clock: retry `open` ("reveal not over") while the box is still bidding
@@ -92,6 +93,11 @@ async function settle(boxId: string): Promise<unknown> {
       await sleep(10_000);
     }
   }
+}
+
+async function settle(boxId: string): Promise<unknown> {
+  const id = Number(boxId);
+  await openWhenClosed(id);
   const quoteMint = await testUsdc(vault());
   for (let i = 0; i < 4; i++) {
     const sol = await view<SolBox>('get_sol_box', { box_id: id });
@@ -107,7 +113,23 @@ async function coins(boxId: string, owner: string): Promise<unknown> {
   return { amount: (await getAccount(conn, ata, 'confirmed', TOKEN_2022_PROGRAM_ID)).amount.toString() };
 }
 
-const STEPS: Record<string, (...a: string[]) => Promise<unknown>> = { create, fund, standin, settle, coins };
+async function refundrun(): Promise<unknown> {
+  const { boxId: id } = (await create()) as { boxId: number };
+  const solTo = Keypair.generate().publicKey.toBase58();
+  const msg = JSON.stringify({ box_id: String(id), kind: 'xchain', recipient: Buffer.from(new PublicKey(solTo).toBytes()).toString('hex'), sol_to: solTo });
+  await standin(String(id), (NEAR / 2n).toString(), msg);
+  await openWhenClosed(id);
+  const wnear = async () => BigInt(((await rpc.callFunction({ contractId: WNEAR, method: 'ft_balance_of', args: { account_id: KEEPER } })) as string) ?? '0');
+  const before = await wnear();
+  runKeeper(await testUsdc(vault()));
+  const [row] = await view<SolBidView[]>('get_sol_bids', { box_id: id, from: 0, limit: 1 });
+  const gained = (await wnear()) - before;
+  const box = await view<{ phase: string }>('get_box', { id });
+  if (box.phase !== 'Failed' || !row?.bid.refund_paid || gained !== NEAR / 2n) throw new Error(`refund not claimed: ${JSON.stringify({ phase: box.phase, row, gained: gained.toString() })}`);
+  return { boxId: id, refunded: gained.toString(), result: 'REFUND RUN PASSED' };
+}
+
+const STEPS: Record<string, (...a: string[]) => Promise<unknown>> = { create, fund, standin, settle, coins, refundrun };
 const [step = '', ...rest] = process.argv.slice(2);
 const run = STEPS[step];
 if (!run) throw new Error(`step must be one of ${Object.keys(STEPS).join(', ')}`);

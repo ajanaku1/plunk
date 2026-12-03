@@ -42,7 +42,7 @@ async function testUsdc(vault: Keypair): Promise<PublicKey> {
 
 function bids(): SolBidView[] {
   const fills = [120_000_000n, 30_000_000n, 7_500_000n];
-  return fills.map((coins, id) => ({ bid: { id, tokens: (coins * NEAR_COIN).toString(), coins_paid: false }, sol_to: Keypair.generate().publicKey.toBase58() }));
+  return fills.map((coins, id) => ({ bid: { id, budget: '0', tokens: (coins * NEAR_COIN).toString(), refund: '0', coins_paid: false, refund_paid: false }, sol_to: Keypair.generate().publicKey.toBase58() }));
 }
 
 async function balance(owner: PublicKey, mint: PublicKey): Promise<bigint> {
