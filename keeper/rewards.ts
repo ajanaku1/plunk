@@ -67,3 +67,22 @@ export function proof(t: Tree, index: number): string[] {
 export function claimMessage(contract: string, epoch: number, amount: bigint, to: string): string {
   return `plunk rewards on ${contract}: epoch ${epoch}, ${amount} yoctoNEAR to ${to}`;
 }
+
+export const EPOCH_NS = 12n * 3600n * 10n ** 9n;
+/** Snapshots an epoch must have before it closes; the hourly job forces them near the end if luck didn't. */
+export const MIN_SNAPSHOTS = 3;
+const HOUR_NS = 3600n * 10n ** 9n;
+
+/**
+ * What the hourly rewards job does (owner, 2026-12-03: hourly cron, random skip). The first snapshot
+ * opens the epoch; after that about one hour in three snapshots, so nobody knows which hours count.
+ * Once 12 hours have passed with enough snapshots, the epoch closes.
+ */
+export function rewardStep(s: { count: number; started_at: number | bigint }, nowNs: bigint, roll: number): 'snapshot' | 'close' | 'wait' {
+  if (s.count === 0) return 'snapshot';
+  const elapsed = nowNs - BigInt(s.started_at);
+  if (elapsed >= EPOCH_NS) return s.count >= MIN_SNAPSHOTS ? 'close' : 'snapshot';
+  const hoursLeft = Number((EPOCH_NS - elapsed) / HOUR_NS);
+  if (MIN_SNAPSHOTS - s.count >= hoursLeft) return 'snapshot';
+  return roll < 1 / 3 ? 'snapshot' : 'wait';
+}

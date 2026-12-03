@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createPrivateKey, createPublicKey, sign } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { PublicKey } from '@solana/web3.js';
-import { allocate, claimMessage, node, proof, tree } from './rewards.ts';
+import { allocate, claimMessage, EPOCH_NS, node, proof, rewardStep, tree } from './rewards.ts';
 
 const N = 10n ** 24n;
 const LP = 'plunk.test.near';
@@ -23,6 +23,20 @@ describe('allocation', () => {
   it('splits pro rata, rounding down', () => {
     assert.deepEqual(allocate(new Map([[A, 1n], [B, 2n]]), 10n), [{ addr: A, amount: 3n }, { addr: B, amount: 6n }]);
     assert.deepEqual(allocate(new Map(), 10n), []);
+  });
+});
+
+describe('hourly rewards job', () => {
+  const H = 3600n * 10n ** 9n;
+  it('opens an epoch with a snapshot, then snapshots about one hour in three', () => {
+    assert.equal(rewardStep({ count: 0, started_at: 0 }, 5n * H, 0.9), 'snapshot');
+    assert.equal(rewardStep({ count: 1, started_at: 0 }, 2n * H, 0.2), 'snapshot');
+    assert.equal(rewardStep({ count: 1, started_at: 0 }, 2n * H, 0.5), 'wait');
+  });
+  it('forces snapshots near the end if luck did not, and closes after 12 hours', () => {
+    assert.equal(rewardStep({ count: 1, started_at: 0 }, 10n * H, 0.9), 'snapshot', '2 still needed, 2 hours left');
+    assert.equal(rewardStep({ count: 3, started_at: 0 }, EPOCH_NS, 0.9), 'close');
+    assert.equal(rewardStep({ count: 2, started_at: 0 }, EPOCH_NS + H, 0.9), 'snapshot', 'late, but never closes short');
   });
 });
 
