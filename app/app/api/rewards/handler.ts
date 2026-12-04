@@ -7,7 +7,7 @@
 import { verify } from 'node:crypto';
 import { validSolAddress } from '@/lib/solana';
 import { unbase58 } from '@/lib/solwallet';
-import { type Claimable, claimMessage, type ClaimRequest, TO_SOLANA } from '@/lib/rewards';
+import { type Claimable, claimMessage, type ClaimRequest, TO_SOLANA, validNearAccount } from '@/lib/rewards';
 import { allocate, leaf, proves, rootAndProof } from './merkle';
 
 export type Epoch = { root: string; total: string; claimed: string };
@@ -24,7 +24,6 @@ export type Reply = { status: number; body: Record<string, unknown> };
 /** Rewards stay claimable on chain forever; the page looks back this many epochs (30 days). */
 const LOOKBACK = 60;
 const ED25519_SPKI = Buffer.from('302a300506032b6570032100', 'hex');
-const ACCOUNT = /^(?=.{2,64}$)(([a-z\d]+[-_])*[a-z\d]+\.)*([a-z\d]+[-_])*[a-z\d]+$/;
 
 export async function findClaims(addr: string, d: Deps): Promise<Claimable[]> {
   if (!validSolAddress(addr)) throw new Error('not a Solana address');
@@ -49,7 +48,7 @@ function parse(raw: unknown): ClaimRequest | string {
   if (typeof r.sol_addr !== 'string' || !validSolAddress(r.sol_addr)) return 'sol_addr';
   if (typeof r.amount !== 'string' || !/^[1-9]\d{0,38}$/.test(r.amount)) return 'amount';
   if (!Array.isArray(r.proof) || r.proof.length > 32 || !r.proof.every((p) => typeof p === 'string' && /^[0-9a-f]{64}$/.test(p))) return 'proof';
-  if (r.to !== null && (typeof r.to !== 'string' || !ACCOUNT.test(r.to))) return 'to';
+  if (r.to !== null && (typeof r.to !== 'string' || !validNearAccount(r.to))) return 'to';
   if (typeof r.signature !== 'string' || r.signature.length > 100) return 'signature';
   return r as ClaimRequest;
 }

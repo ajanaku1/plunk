@@ -3,7 +3,7 @@
  * no wallet UI kit: the app draws its own button, as it does for NEAR. Solana bidders pay in SOL,
  * which 1Click takes directly, so a bid is one plain transfer to the deposit address.
  */
-import { SolanaSignAndSendTransaction, type SolanaSignAndSendTransactionFeature } from '@solana/wallet-standard-features';
+import { SolanaSignAndSendTransaction, type SolanaSignAndSendTransactionFeature, SolanaSignMessage, type SolanaSignMessageFeature } from '@solana/wallet-standard-features';
 import { Connection, PublicKey, SystemProgram, Transaction } from '@solana/web3.js';
 import { getWallets } from '@wallet-standard/app';
 import { networkId } from '@/config';
@@ -46,6 +46,15 @@ export async function sendSol(w: Wallet, account: SolAccount, to: string, lampor
   const feature = (w.features as SolanaSignAndSendTransactionFeature)[SolanaSignAndSendTransaction];
   const [out] = await feature.signAndSendTransaction({ account, chain: SOL_CHAIN, transaction: tx.serialize({ requireAllSignatures: false }) });
   if (!out) throw new Error('the wallet sent nothing back');
+  return base58(out.signature);
+}
+
+/** Signs `text` (UTF-8) with the connected account; returns the 64-byte signature as base58. */
+export async function signText(w: Wallet, account: SolAccount, text: string): Promise<string> {
+  const feature = (w.features as Partial<SolanaSignMessageFeature>)[SolanaSignMessage];
+  if (!feature) throw new Error(`${w.name} can't sign messages`);
+  const [out] = await feature.signMessage({ account, message: new TextEncoder().encode(text) });
+  if (!out) throw new Error('the wallet signed nothing');
   return base58(out.signature);
 }
 
