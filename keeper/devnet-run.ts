@@ -1,20 +1,20 @@
 /**
  * Phase 2 done_when (specs/002-solana-launch/spec.md): on Solana devnet, a scripted box run ends with
  * a locked pool and every winner paid. The NEAR side and the 1Click legs are stood in (D6): winners
- * come from a made-up bid list and a throwaway "USDC" mint plays the quote.
+ * come from a made-up bid list and the vault's own devnet SOL plays the raise (pools pair with SOL, S11).
  * Env: SOL_VAULT_KEY_FILE — a throwaway devnet keypair (JSON byte array), created here if missing.
  * Never point it at a real vault.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { CpAmm } from '@meteora-ag/cp-amm-sdk';
-import { createMint, getAccount, getMint, getOrCreateAssociatedTokenAccount, mintTo, TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
+import { CollectFeeMode, CpAmm } from '@meteora-ag/cp-amm-sdk';
+import { getAccount, getMint, NATIVE_MINT, TOKEN_2022_PROGRAM_ID, getAssociatedTokenAddressSync } from '@solana/spl-token';
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from '@solana/web3.js';
 import { deliver, ensureCoin, ensurePool } from './solana.ts';
-import { boxSeed, pendingDeliveries, POOL_COINS, type SolBidView, TOTAL_SUPPLY } from './solbox.ts';
+import { pendingDeliveries, POOL_COINS, type SolBidView, TOTAL_SUPPLY } from './solbox.ts';
 
 const conn = new Connection('https://api.devnet.solana.com', 'confirmed');
 const NEAR_COIN = 10n ** 24n;
-const QUOTE_UNITS = 100_000_000n; // 100 test USDC (6 decimals)
+const QUOTE_UNITS = 10_000_000n; // 0.01 SOL stands in for the raise
 
 function check(ok: boolean, what: string): void {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
@@ -32,14 +32,6 @@ async function fund(vault: Keypair): Promise<void> {
   await conn.confirmTransaction(sig, 'confirmed');
 }
 
-async function testUsdc(vault: Keypair): Promise<PublicKey> {
-  const kp = Keypair.fromSeed(boxSeed(vault.secretKey, 0, 'mint').map((b) => b ^ 0xff));
-  if (!(await conn.getAccountInfo(kp.publicKey))) await createMint(conn, vault, vault.publicKey, null, 6, kp);
-  const ata = await getOrCreateAssociatedTokenAccount(conn, vault, kp.publicKey, vault.publicKey);
-  if (ata.amount < QUOTE_UNITS) await mintTo(conn, vault, kp.publicKey, ata.address, vault, QUOTE_UNITS);
-  return kp.publicKey;
-}
-
 function bids(): SolBidView[] {
   const fills = [120_000_000n, 30_000_000n, 7_500_000n];
   return fills.map((coins, id) => ({ bid: { id, budget: '0', tokens: (coins * NEAR_COIN).toString(), refund: '0', coins_paid: false, refund_paid: false }, sol_to: Keypair.generate().publicKey.toBase58() }));
@@ -55,9 +47,8 @@ async function main(): Promise<void> {
   await fund(vault);
   const boxId = Math.floor(Date.now() / 1000);
   console.log(`vault ${vault.publicKey.toBase58()}, box ${boxId}`);
-  const usdc = await testUsdc(vault);
   const mint = await ensureCoin(conn, vault, boxId, { name: 'Devnet Plunk', ticker: 'dplk', image: 'https://plunkfun.vercel.app/icon.png' });
-  const setup = await ensurePool(conn, vault, boxId, { mint: usdc, amount: QUOTE_UNITS }, 100);
+  const setup = await ensurePool(conn, vault, boxId, { mint: NATIVE_MINT, amount: QUOTE_UNITS }, 100);
   const owed = pendingDeliveries(bids());
   const paid = await deliver(conn, vault, boxId, mint, owed);
   const again = await deliver(conn, vault, boxId, mint, owed);
@@ -66,6 +57,8 @@ async function main(): Promise<void> {
   check(m.mintAuthority === null && m.supply === TOTAL_SUPPLY, 'coin: 1B supply, minting off');
   const pos = await new CpAmm(conn).fetchPositionState(setup.position);
   check(pos.unlockedLiquidity.isZero() && !pos.permanentLockedLiquidity.isZero(), 'pool: position permanently locked');
+  const pool = await new CpAmm(conn).fetchPoolState(setup.pool);
+  check(pool.tokenBMint.equals(NATIVE_MINT) && pool.collectFeeMode === CollectFeeMode.OnlyB, 'pool: paired with SOL, fees in SOL only (S11, S12)');
   for (const d of owed) check((await balance(new PublicKey(d.to), mint)) === d.amount, `winner ${d.bidId} paid ${d.amount}`);
   check(paid.length === owed.length && again.length === owed.length, 'every winner reported paid');
   const spent = owed.reduce((s, d) => s + d.amount, 0n);

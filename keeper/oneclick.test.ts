@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { nextForward, quoteBody, SOL_USDC, type Status } from './oneclick.ts';
+import { nextForward, quoteBody, SOL_NATIVE, type Status } from './oneclick.ts';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
 const D = 'bb7907c09a47c9ee804988ca7bc87bf6a1761a5a5c070e1af42433c9f3b5f77e';
@@ -32,7 +32,7 @@ describe('next step for a forward', () => {
 
 describe('quote', () => {
   it('is a real (not dry) exact-input swap from wNEAR, refunded to the keeper on NEAR', () => {
-    const b = quoteBody({ amount: 5n, asset: SOL_USDC, recipient: 'Vault111', refundTo: 'keeper.near', nowMs: NOW });
+    const b = quoteBody({ amount: 5n, asset: SOL_NATIVE, recipient: 'Vault111', refundTo: 'keeper.near', nowMs: NOW });
     assert.equal(b.dry, false);
     assert.equal(b.originAsset, 'nep141:wrap.near');
     assert.equal(b.amount, '5');

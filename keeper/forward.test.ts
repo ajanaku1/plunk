@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Account, JsonRpcProvider } from 'near-api-js';
 import { type FwdCtx, runForward } from './forward.ts';
-import { SOL_USDC } from './oneclick.ts';
+import { SOL_NATIVE } from './oneclick.ts';
 
 const D = 'bb7907c09a47c9ee804988ca7bc87bf6a1761a5a5c070e1af42433c9f3b5f77e';
 const NOW = Date.parse('2026-12-01T12:00:00Z');
-const job = { id: 'box:0', amount: 5n, asset: SOL_USDC, recipient: 'Vault111' };
+const job = { id: 'box:0', amount: 5n, asset: SOL_NATIVE, recipient: 'Vault111' };
 
 /** A fake chain: the launchpad's forward record, wNEAR registrations, and 1Click's status for D. */
 function world() {

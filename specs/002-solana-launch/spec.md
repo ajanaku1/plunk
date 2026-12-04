@@ -29,6 +29,10 @@ no longer on the critical path. Mirror phase A stays in the contract, switched o
 | S8 | Solana raise cap | 1 SOL per Solana box at launch (value checked in NEAR at bid time). |
 | S9 | $PLUNK reward epoch | Every 12 hours. |
 | S10 | Solana vault | The owner creates and funds it. The key is never committed. |
+| S11 | Pool pair (owner, 2026-12-05) | Solana coins pair with **SOL** (wSOL), not USDC: the usual memecoin pairing, and bidders already pay in SOL. 1Click dry quotes 2026-12-05: 10 NEAR → 0.515 SOL (~17 s); 0.2 SOL → 3.86 wNEAR (~22 s). Supersedes "coin / USDC" below. |
+| S12 | Fee side (owner, 2026-12-05) | Pools collect fees **only in SOL** (Meteora `CollectFeeMode.OnlyB`), so every fee is already in the token that gets split. |
+| S13 | Snapshots (owner, 2026-12-03) | Kept on the launchpad (`snapshots.rs`); they are the published list. Hourly job, about one hour in three snapshots, at least 3 per epoch. |
+| S14 | Claim relayer (owner, 2026-12-03) | An app route submits Solana-only holders' signed claims with a dedicated NEAR relayer account; its key lives in the app's server env, set by the owner. |
 
 ## Checked 2026-12-01
 

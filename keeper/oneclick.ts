@@ -1,11 +1,11 @@
 /**
- * The keeper's 1Click legs (specs/002-solana-launch/spec.md, steps 4 and 8): wNEAR on NEAR to USDC
- * on Solana for a box's raise, and to NEAR on Solana for a Solana bidder's refund. Rules here are pure
+ * The keeper's 1Click legs (specs/002-solana-launch/spec.md, steps 4 and 8): wNEAR on NEAR to SOL
+ * on Solana for a box's raise (S11), and to NEAR on Solana for a Solana bidder's refund. Rules here are pure
  * and unit-tested; `soljob.ts` does the calls.
  */
 export const ONE_CLICK = 'https://1click.chaindefuser.com';
-/** Solana USDC and wNEAR-on-Solana as 1Click names them (checked 2026-12-01 against /v0/tokens). */
-export const SOL_USDC = 'nep141:sol-5ce3bf3a31af18be40ba30f721101b4341690186.omft.near';
+/** Native SOL and wNEAR-on-Solana as 1Click names them (checked 2026-12-05 against /v0/tokens). */
+export const SOL_NATIVE = 'nep141:sol.omft.near';
 export const SOL_WNEAR = '1cs_v1:sol:spl:3ZLekZYq2qkZiSpnSvabjit34tUkjSwD1JFuW9as9wBG';
 /** 1Click charges about 0.059 NEAR per transfer to Solana; smaller payouts wait (they would arrive as nothing). */
 export const MIN_PAYOUT = 100_000_000_000_000_000_000_000n; // 0.1 NEAR

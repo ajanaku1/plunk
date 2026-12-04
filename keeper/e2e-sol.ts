@@ -13,11 +13,11 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { createMint, getAccount, getAssociatedTokenAddressSync, getOrCreateAssociatedTokenAccount, mintTo, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token';
+import { getAccount, getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token';
 import { Connection, Keypair, PublicKey, sendAndConfirmTransaction, SystemProgram, Transaction } from '@solana/web3.js';
 import { Account, actions, JsonRpcProvider } from 'near-api-js';
 import { boxMint } from './solana.ts';
-import { boxSeed, type SolBidView, type SolBox } from './solbox.ts';
+import { type SolBidView, type SolBox } from './solbox.ts';
 
 type KeyPairString = `ed25519:${string}`;
 const KEYS = process.env.E2E_KEYS ?? `${homedir()}/.config/plunk-testnet`;
@@ -26,7 +26,7 @@ const WNEAR = 'wrap.testnet';
 const STUB = 'plunk-1click-stub.testnet';
 const KEEPER = 'plunk-solkeeper.testnet';
 const SOLANA_RPC = 'https://api.devnet.solana.com';
-const QUOTE_UNITS = 100_000_000n; // 100 test USDC stand in for the raise (keeper SOL_STUB_QUOTE_UNITS)
+const QUOTE_UNITS = 10_000_000n; // 0.01 SOL stands in for the raise (keeper SOL_STUB_QUOTE_UNITS)
 const GAS = 100_000_000_000_000n;
 const NEAR = 10n ** 24n;
 
@@ -37,15 +37,6 @@ const vault = () => Keypair.fromSecretKey(Uint8Array.from(JSON.parse(key('devnet
 const stub = () => new Account(STUB, rpc, key('oneclick-stub.key') as KeyPairString);
 const view = async <T>(method: string, args: Record<string, unknown>) => (await rpc.callFunction({ contractId: LAUNCHPAD, method, args })) as T;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** The vault's test USDC mint (same derivation as devnet-run.ts), topped up to one raise. */
-async function testUsdc(v: Keypair): Promise<PublicKey> {
-  const kp = Keypair.fromSeed(boxSeed(v.secretKey, 0, 'mint').map((b) => b ^ 0xff));
-  if (!(await conn.getAccountInfo(kp.publicKey))) await createMint(conn, v, v.publicKey, null, 6, kp);
-  const ata = await getOrCreateAssociatedTokenAccount(conn, v, kp.publicKey, v.publicKey);
-  if (ata.amount < QUOTE_UNITS) await mintTo(conn, v, kp.publicKey, ata.address, v, QUOTE_UNITS);
-  return kp.publicKey;
-}
 
 async function create(): Promise<unknown> {
   const ticker = `e2e${Date.now().toString(36).slice(-6)}`;
@@ -72,10 +63,10 @@ async function standin(boxId: string, yocto: string, msg: string): Promise<unkno
   return { boxId: Number(boxId), totals: await view('get_public_totals', { box_id: Number(boxId) }) };
 }
 
-function runKeeper(quoteMint: PublicKey): void {
+function runKeeper(): void {
   const env = {
     ...process.env, NEAR_NETWORK: 'testnet', LAUNCHPAD_ID: LAUNCHPAD, SOL_KEEPER_ACCOUNT: KEEPER, SOL_KEEPER_KEY: key('solkeeper.key'),
-    SOLANA_RPC, SOL_VAULT_KEY: key('devnet-vault.json'), SOL_QUOTE_MINT: quoteMint.toBase58(), SOL_STUB_QUOTE_UNITS: QUOTE_UNITS.toString(),
+    SOLANA_RPC, SOL_VAULT_KEY: key('devnet-vault.json'), SOL_STUB_QUOTE_UNITS: QUOTE_UNITS.toString(),
   };
   execFileSync('node', ['soljob.ts'], { cwd: import.meta.dirname, env, stdio: ['ignore', 'inherit', 'inherit'] });
 }
@@ -98,12 +89,11 @@ async function openWhenClosed(id: number): Promise<void> {
 async function settle(boxId: string): Promise<unknown> {
   const id = Number(boxId);
   await openWhenClosed(id);
-  const quoteMint = await testUsdc(vault());
   for (let i = 0; i < 4; i++) {
     const sol = await view<SolBox>('get_sol_box', { box_id: id });
     const rows = await view<SolBidView[]>('get_sol_bids', { box_id: id, from: 0, limit: 50 });
     if (sol.status === 'Live' && rows.every((r) => r.bid.coins_paid || r.bid.tokens === '0')) return { sol, rows };
-    runKeeper(quoteMint);
+    runKeeper();
   }
   throw new Error(`box ${id} not delivered after 4 keeper runs`);
 }
@@ -121,7 +111,7 @@ async function refundrun(): Promise<unknown> {
   await openWhenClosed(id);
   const wnear = async () => BigInt(((await rpc.callFunction({ contractId: WNEAR, method: 'ft_balance_of', args: { account_id: KEEPER } })) as string) ?? '0');
   const before = await wnear();
-  runKeeper(await testUsdc(vault()));
+  runKeeper();
   const [row] = await view<SolBidView[]>('get_sol_bids', { box_id: id, from: 0, limit: 1 });
   const gained = (await wnear()) - before;
   const box = await view<{ phase: string }>('get_box', { id });

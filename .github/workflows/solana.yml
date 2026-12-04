@@ -33,8 +33,6 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile
       - run: pnpm solbox
-        env:
-          SOL_QUOTE_MINT: ${{ vars.SOL_QUOTE_MINT }}
       # Runs even if a box step failed; skipped until $PLUNK exists.
       - if: always() && vars.PLUNK_MINT != ''
         run: pnpm rewards

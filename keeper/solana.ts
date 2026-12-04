@@ -48,7 +48,7 @@ export async function ensureCoin(conn: Connection, vault: Keypair, boxId: number
   return m;
 }
 
-/** Meteora DAMM v2, full range, half the supply against the box's quote (USDC), fees in the quote only, position locked forever. */
+/** Meteora DAMM v2, full range, half the supply against the box's quote (SOL, S11), fees in the quote only, position locked forever. */
 export async function ensurePool(conn: Connection, vault: Keypair, boxId: number, quote: { mint: PublicKey; amount: bigint }, feeBps: number): Promise<Setup> {
   const amm = new CpAmm(conn);
   const mint = boxMint(vault, boxId).publicKey;

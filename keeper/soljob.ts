@@ -7,19 +7,20 @@
  * (1Click has no testnet); elsewhere the raise uses SOL_STUB_QUOTE_UNITS and payouts wait.
  * Env: NEAR_NETWORK, LAUNCHPAD_ID, SOL_KEEPER_ACCOUNT, SOL_KEEPER_KEY (a full-access key: the
  * account receives wNEAR and attaches deposits to send it on; it should hold nothing else),
- * SOLANA_RPC, SOL_VAULT_KEY (JSON byte array), SOL_QUOTE_MINT (Solana USDC on mainnet).
+ * SOLANA_RPC, SOL_VAULT_KEY (JSON byte array). Pools pair with SOL (S11); SOL_STUB_QUOTE_UNITS is lamports.
  * Keys live in GitHub Actions secrets, never in the repo.
  */
-import { Connection, Keypair, PublicKey } from '@solana/web3.js';
+import { NATIVE_MINT } from '@solana/spl-token';
+import { Connection, Keypair } from '@solana/web3.js';
 import { Account, JsonRpcProvider } from 'near-api-js';
 import { type FwdCtx, runForward } from './forward.ts';
-import { MIN_PAYOUT, SOL_USDC, SOL_WNEAR } from './oneclick.ts';
+import { MIN_PAYOUT, SOL_NATIVE, SOL_WNEAR } from './oneclick.ts';
 import { boxMint, deliver, ensureCoin, ensurePool } from './solana.ts';
 import { nextStep, pendingDeliveries, pendingRefunds, type SolBidView, type SolBox } from './solbox.ts';
 
 type KeyPairString = `ed25519:${string}`;
 type BoxView = { id: number; phase: string; fee_bps: number; bid_count: number; meta: { name: string; ticker: string; image: string } };
-type Ctx = FwdCtx & { conn: Connection; vault: Keypair; quoteMint: PublicKey; live: boolean };
+type Ctx = FwdCtx & { conn: Connection; vault: Keypair; live: boolean };
 type Payout = { id: number; sol_to: string; amount: string };
 
 const RPC: Record<string, string> = { testnet: 'https://test.rpc.fastnear.com', mainnet: 'https://free.rpc.fastnear.com' };
@@ -48,14 +49,14 @@ async function solBoxes(c: Ctx): Promise<{ box: BoxView; sol: SolBox }[]> {
   }
 }
 
-/** The USDC this box's raise became on Solana, or null while 1Click is still working on it. */
+/** The lamports this box's raise became on Solana, or null while 1Click is still working on it. */
 async function quoteFor(c: Ctx, box: BoxView, sol: SolBox): Promise<bigint | null> {
   if (!c.live) {
     const stub = process.env.SOL_STUB_QUOTE_UNITS;
     if (!stub) throw new Error(`box ${box.id}: 1Click runs on mainnet only; set SOL_STUB_QUOTE_UNITS to stand in`);
     return BigInt(stub);
   }
-  const job = { id: `box:${box.id}`, amount: BigInt(sol.released), asset: SOL_USDC, recipient: c.vault.publicKey.toBase58() };
+  const job = { id: `box:${box.id}`, amount: BigInt(sol.released), asset: SOL_NATIVE, recipient: c.vault.publicKey.toBase58() };
   const out = await runForward(c, job, Date.now());
   return out === null ? null : BigInt(out);
 }
@@ -64,7 +65,7 @@ async function setup(c: Ctx, box: BoxView, sol: SolBox): Promise<void> {
   const amount = await quoteFor(c, box, sol);
   if (amount === null) return;
   await ensureCoin(c.conn, c.vault, box.id, box.meta);
-  const { mint, pool } = await ensurePool(c.conn, c.vault, box.id, { mint: c.quoteMint, amount }, box.fee_bps);
+  const { mint, pool } = await ensurePool(c.conn, c.vault, box.id, { mint: NATIVE_MINT, amount }, box.fee_bps);
   const args = { box_id: box.id, mint: mint.toBase58(), pool: pool.toBase58() };
   await c.near.callFunction({ contractId: c.launchpad, methodName: 'confirm_solana', args, gas: GAS });
   console.log(`box ${box.id}: coin ${args.mint}, locked pool ${args.pool}`);
@@ -151,7 +152,6 @@ async function main(): Promise<void> {
     near: new Account(env('SOL_KEEPER_ACCOUNT'), rpc, env('SOL_KEEPER_KEY') as KeyPairString),
     conn: new Connection(env('SOLANA_RPC'), 'confirmed'),
     vault: Keypair.fromSecretKey(Uint8Array.from(JSON.parse(env('SOL_VAULT_KEY')) as number[])),
-    quoteMint: new PublicKey(env('SOL_QUOTE_MINT')),
   };
   let failed = 0;
   for (const { box, sol } of await solBoxes(c)) failed += await runBox(c, box, sol);
