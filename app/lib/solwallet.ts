@@ -61,3 +61,17 @@ export function base58(bytes: Uint8Array): string {
   const zeros = bytes.findIndex((b) => b !== 0);
   return '1'.repeat(zeros === -1 ? bytes.length : zeros) + s;
 }
+
+/** The reverse of `base58`; throws on a character outside the alphabet. */
+export function unbase58(s: string): Uint8Array {
+  let n = 0n;
+  for (const ch of s) {
+    const v = ALPHABET.indexOf(ch);
+    if (v < 0) throw new Error('not base58');
+    n = n * 58n + BigInt(v);
+  }
+  const body: number[] = [];
+  for (; n > 0n; n /= 256n) body.unshift(Number(n % 256n));
+  const zeros = s.length - s.replace(/^1+/, '').length;
+  return Uint8Array.from([...new Array<number>(zeros).fill(0), ...body]);
+}
