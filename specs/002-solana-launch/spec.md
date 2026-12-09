@@ -33,6 +33,12 @@ no longer on the critical path. Mirror phase A stays in the contract, switched o
 | S12 | Fee side (owner, 2026-12-05) | Pools collect fees **only in SOL** (Meteora `CollectFeeMode.OnlyB`), so every fee is already in the token that gets split. |
 | S13 | Snapshots (owner, 2026-12-03) | Kept on the launchpad (`snapshots.rs`); they are the published list. Hourly job, about one hour in three snapshots, at least 3 per epoch. |
 | S14 | Claim relayer (owner, 2026-12-03) | An app route submits Solana-only holders' signed claims with a dedicated NEAR relayer account; its key lives in the app's server env, set by the owner. |
+| S15 | Holder rewards leave NEAR (owner, 2026-12-09) | Moving away from NEAR: nothing pays holders in NEAR any more. **$PLUNK:** its 1% holder share is bought back and **kept** (treasury), so its buyback is 1.4% of volume: 0.15% burned, 1.25% kept. **Other coins:** sharing fees with holders stays the creator's choice (the `split` as today); a holder share is paid in the pool's own quote token (SOL on Solana, ETH on Robinhood Chain) on the coin's chain. The rewards rules carry over (12-hour epochs, lowest balance in the epoch, Merkle claims), but they run on the coin's own chain, so holders claim with their own wallet and no NEAR relayer is needed. Supersedes S5, S6, S14 and the NEAR-paid part of S3; the NEAR-hosted snapshots and claims (S13) move to the coin's chain. |
+| S16 | Chains (owner, 2026-12-09) | Plunk moves to **Solana and Robinhood Chain**; new launches on NEAR stop completely. Supersedes S1. Plan: https://claude.ai/artifact/4JMAuCywevmA5hDWHiyy1u |
+| S17 | Kept buyback coins (owner, 2026-12-09) | Held by a multisig on each chain, and they may be sold. |
+| S18 | Holder payout currency (owner, 2026-12-09) | A creator who shares fees with holders picks the currency holders are paid in; the holder share is swapped into it on the coin's chain. Refines S15. |
+| S19 | Raise caps (owner, 2026-12-09) | First mainnet launches: 5 SOL per Solana box, 0.2 ETH per Robinhood Chain box (each about $300 on 2026-12-09). Supersedes S8. |
+| S20 | Audit (owner, 2026-12-09) | Self-audit for now; no outside firm yet. |
 
 ## Checked 2026-12-01
 
