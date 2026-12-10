@@ -55,11 +55,17 @@ We need their written OK before we ever write "Robinhood x Plunk". Until then we
 ## Questions for your engineer (and their Claude Code)
 
 **E1.** Will PR #8 move to the new "auction on Solana" model, or will there be a new PR? Our website work builds on whichever lands.
+
 **E2.** The spec says a Solana wallet library "needs approval". May we use the standard Solana wallet adapter? Which Ethereum wallet library do you want for phase 3?
+
 **E3.** Can a creator set when a box starts? If yes, we can announce "opens at 18:00" early. If no, alerts fire at opening and people have 2 to 10 minutes.
+
 **E4.** Alerts need one list of boxes (coin, chain, closing time) that the website, push messages and the X and Telegram bot all read. Does it exist, or do we agree it together? Who builds and hosts the bot?
+
 **E5.** What does a bidder see when paying in ETH on a Solana box? Do they see the quote before confirming?
+
 **E6.** How does the website hide chains a visitor cannot use? Until mainnet, should it run on devnet and testnet only, with every box labelled a test box?
+
 
 ---
 
