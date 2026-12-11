@@ -11,6 +11,8 @@ import { Stage } from '@/components/box/Stage';
 import { TaxCard } from '@/components/box/TaxCard';
 import { OpeningPanel } from '@/components/box/OpeningPanel';
 import { RevealPanel } from '@/components/box/RevealPanel';
+import { SolBidPanel } from '@/components/box/SolBidPanel';
+import { SolLive } from '@/components/box/SolLive';
 import { Tabs } from '@/components/box/Tabs';
 import { launchpadId } from '@/config';
 import { meterSegments } from '@/lib/board';
@@ -18,6 +20,7 @@ import { useActivity } from '@/hooks/useActivity';
 import { useBox } from '@/hooks/useBox';
 import { useConfig } from '@/hooks/useConfig';
 import { useReserves } from '@/hooks/useReserves';
+import { useSolBox, useSolWallet } from '@/hooks/useSolana';
 import { MarketRow } from '@/components/terminal/MarketRow';
 import { PriceChart } from '@/components/terminal/PriceChart';
 import { Rewards } from '@/components/terminal/Rewards';
@@ -60,8 +63,8 @@ function Rules() {
     <section className="card pad">
       <div className="h3"><span>How a box works</span></div>
       <div className="rules">
-        <div><span>01</span>Plunk NEAR in. Market bids take the clearing price; a max price seals your bid.</div>
-        <div><span>02</span>At close, sealed bids unlock on their own and everyone clears at one price.</div>
+        <div><span>01</span>Plunk NEAR in. Market bids take the clearing price; a max price goes in as a hash commitment.</div>
+        <div><span>02</span>At close, committed prices are revealed and checked against their hashes, and everyone clears at one price.</div>
         <div><span>03</span>The coin is minted, 99% of the raise becomes locked liquidity, and the dev&apos;s early sells are taxed to holders.</div>
       </div>
     </section>
@@ -75,6 +78,9 @@ export function BoxView({ id }: { id: number }) {
   const coinMin = useStorageMin(box?.coin_id);
   const open = box?.phase === 'Open';
   const pool = useReserves(open ? config?.exchange : undefined, box?.opening?.pool_id ?? null);
+  // re-read the Solana side every 10 s: the keeper's steps don't change the NEAR box
+  const { sol, rows } = useSolBox(id, `${box?.phase}:${Math.floor(nowNs / 1e10)}`);
+  const sw = useSolWallet();
   const { batch, accountId, lastTx } = useNear();
   const { notify } = useToast();
   const [busy, setBusy] = useState(false);
@@ -101,6 +107,8 @@ export function BoxView({ id }: { id: number }) {
     );
   }
   const state = stateOf(box, nowNs);
+  // a Solana box trades on Meteora and pays winners through the keeper: none of the Rhea panels apply
+  const nearOpen = state === 'open' && sol === null;
   if (cinema && state === 'open') return <Stage box={box} state={state} nowNs={nowNs} cinema startT={cinema.t} onExit={() => setCinema(null)} />;
 
   const claim = async (only?: Bid) => {
@@ -132,7 +140,7 @@ export function BoxView({ id }: { id: number }) {
       <div className="page gutter in">
         <main className="main">
           <Identity box={box} state={state} nowNs={nowNs} />
-          {state === 'open' ? (
+          {nearOpen ? (
             <>
               <MarketRow box={box} reserves={pool.reserves} feeBps={pool.feeBps} />
               <PriceChart boxId={box.id} ticks={pool.ticks} ticker={ticker} poolLabel={`Rhea pool #${box.opening?.pool_id ?? '—'} · ${box.coin_id} / ${config?.wnear ?? 'wNEAR'}`} />
@@ -144,7 +152,8 @@ export function BoxView({ id }: { id: number }) {
           <Tabs box={box} state={state} bids={bids} onClaim={(b) => void claim(b)} busy={busy} />
         </main>
         <aside className="side">
-          {state === 'open' && config && (
+          {sol && state !== 'bidding' && <SolLive box={box} sol={sol} rows={rows} sw={sw} />}
+          {nearOpen && config && (
             <section className="card pad swapcard">
               <SwapPanel box={box} config={config} reserves={pool.reserves} onTraded={refresh} />
             </section>
@@ -152,17 +161,18 @@ export function BoxView({ id }: { id: number }) {
           <section className="card pad bidcard">
             <Progress box={box} state={state} />
             <div style={{ marginTop: 14 }}>
-              {state === 'bidding' && <BidPanel box={box} nowNs={nowNs} onPlaced={refresh} />}
+              {state === 'bidding' && sol && <SolBidPanel box={box} nowNs={nowNs} sw={sw} />}
+              {state === 'bidding' && sol === null && <BidPanel box={box} nowNs={nowNs} onPlaced={refresh} />}
               {state === 'reveal' && <RevealPanel box={box} onRevealed={refresh} />}
               {state === 'opening' && <OpeningPanel box={box} onStep={refresh} />}
-              {(state === 'open' || state === 'failed') && <ClaimsPanel box={box} state={state} bids={bids} onClaimAll={() => void claim()} busy={busy} />}
+              {(nearOpen || (state === 'failed' && sol === null)) && <ClaimsPanel box={box} state={state} bids={bids} onClaimAll={() => void claim()} busy={busy} />}
               {claimError && <p className="err">{claimError}</p>}
               {error && <p className="err">Refresh failed: {error}</p>}
             </div>
           </section>
-          {state === 'open' && <Rewards box={box} refreshKey={box.last_harvest_epoch} />}
-          {state === 'open' && accountId === box.dev && <DevPanel box={box} nowNs={nowNs} onChange={refresh} />}
-          {state === 'open' && <TaxCard box={box} nowNs={nowNs} />}
+          {nearOpen && <Rewards box={box} refreshKey={box.last_harvest_epoch} />}
+          {nearOpen && accountId === box.dev && <DevPanel box={box} nowNs={nowNs} onChange={refresh} />}
+          {nearOpen && <TaxCard box={box} nowNs={nowNs} />}
           <Rules />
         </aside>
       </div>

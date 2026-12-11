@@ -1,0 +1,41 @@
+name: solana
+# Solana boxes (setup, delivery, refunds) and $PLUNK rewards (snapshots at unannounced hours, 12-hour epochs).
+on:
+  schedule:
+    - cron: "41 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: solana
+  cancel-in-progress: false
+jobs:
+  solana:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: keeper
+    env:
+      NEAR_NETWORK: ${{ vars.NEAR_NETWORK }}
+      LAUNCHPAD_ID: ${{ vars.LAUNCHPAD_ID }}
+      SOLANA_RPC: ${{ vars.SOLANA_RPC }}
+      SOL_KEEPER_ACCOUNT: ${{ vars.SOL_KEEPER_ACCOUNT }}
+      SOL_KEEPER_KEY: ${{ secrets.SOL_KEEPER_KEY }}
+      SOL_VAULT_KEY: ${{ secrets.SOL_VAULT_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm solbox
+      # Runs even if a box step failed; skipped until $PLUNK exists.
+      - if: always() && vars.PLUNK_MINT != ''
+        run: pnpm rewards
+        env:
+          PLUNK_MINT: ${{ vars.PLUNK_MINT }}
+          PLUNK_EXCLUDE: ${{ vars.PLUNK_EXCLUDE }}

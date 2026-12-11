@@ -14,7 +14,7 @@ export default function DocsPage() {
 
       <ol className="dc-steps" aria-label="The three steps">
         <li><Tiles text="01" label="Step 1" className="dc-n" /><b>Plunk in</b><span>Everyone plunks NEAR in while the room is open.</span></li>
-        <li><Tiles text="02" label="Step 2" className="dc-n" /><b>The box shuts</b><span>Sealed prices unlock on their own.</span></li>
+        <li><Tiles text="02" label="Step 2" className="dc-n" /><b>The box shuts</b><span>Committed prices are revealed and checked.</span></li>
         <li><Tiles text="03" label="Step 3" className="dc-n" /><b>One price</b><span>It opens at one price for everyone.</span></li>
       </ol>
 
@@ -36,10 +36,10 @@ export default function DocsPage() {
         <summary><span>02</span>Bids</summary>
         <ul>
           <li><b>Market</b>: you set a budget in NEAR and take whatever the box clears at. Most bids are market bids.</li>
-          <li><b>Max price</b> (sealed): you add the most you will pay per 1M coins. The price is encrypted on your device and only decrypts after the box shuts, so nobody, including us, can read it early. You reveal it in the 60 second Reveal step; the page does that for you automatically.</li>
+          <li><b>Max price</b> (commit-reveal): you add the most you will pay per 1M coins. Your bid puts only a commitment on chain, a hash of your price and a random salt, plus a copy of the price locked with a drand timelock that nobody, including us, can open before the box shuts. At close the timelock opens and the price is revealed in the 60 second Reveal step, then checked against your hash, so it can&apos;t be changed after the fact. You don&apos;t need to come back to reveal. A bid that is never revealed counts as a market bid, so nobody can back out once they see the room.</li>
           <li><b>Cross-chain</b>: pay from another chain through the 1Click bridge; it lands in the box as a market bid. Available on mainnet.</li>
         </ul>
-        <p>A budget is locked while the room is open. If the box fails you get all of it back.</p>
+        <p>Budgets are public and locked while the room is open; max prices stay hidden. Everyone pays the same clearing price, so bidding early or late gives no edge on price. If the box fails you get your whole budget back.</p>
       </details>
 
       <details className="dc-sec">

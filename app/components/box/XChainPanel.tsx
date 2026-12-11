@@ -6,7 +6,7 @@ import { messageOf } from '@/lib/errors';
 import { clock, formatNear } from '@/lib/format';
 import { tgas } from '@/lib/gas';
 import type { LaunchBox } from '@/lib/launchpad';
-import { beforeCutoff, originTokens, type Quote, type Status, type Token, toUnits, validAccountId } from '@/lib/xchain';
+import { beforeCutoff, originTokens, type Quote, type Status, type Token, toUnits, validAccountId, xchainLive } from '@/lib/xchain';
 import { useNear } from '@/providers/near-provider';
 import { useToast } from '@/providers/toast';
 
@@ -25,7 +25,7 @@ function useTokens(): { tokens: Token[]; error: string } {
 }
 
 /** Polls 1Click's status for a deposit address every 10 s until it settles. */
-function useStatus(depositAddress: string | undefined): Status | undefined {
+export function useStatus(depositAddress: string | undefined): Status | undefined {
   const [s, setS] = useState<Status>();
   useEffect(() => {
     if (!depositAddress) return;
@@ -124,7 +124,7 @@ export function XChainPanel({ box, nowNs }: XChainPanelProps) {
     }
   };
 
-  if (networkId !== 'mainnet') {
+  if (!xchainLive(networkId)) {
     return <p className="fine">Cross-chain bids go through NEAR Intents, which settles on mainnet only. On testnet, bid with wNEAR above.</p>;
   }
   return (

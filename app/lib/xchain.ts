@@ -5,6 +5,14 @@
  */
 
 export const ONE_CLICK = 'https://1click.chaindefuser.com';
+/**
+ * Server side only: where quotes and status go. `ONE_CLICK_URL` points a testnet run at a stand-in
+ * (phase 3 check, specs/002 D6); `NEXT_PUBLIC_XCHAIN_STUB=1` shows the cross-chain panels on testnet.
+ */
+export function oneClickUrl(): string {
+  return process.env.ONE_CLICK_URL || ONE_CLICK;
+}
+export const xchainLive = (network: string): boolean => network === 'mainnet' || process.env.NEXT_PUBLIC_XCHAIN_STUB === '1';
 /** Quotes stop this long before close: 1Click can take up to 15 minutes (FR-027). */
 export const CUTOFF_MS = 5 * 60 * 1000;
 
@@ -16,6 +24,8 @@ export type QuoteInput = {
   amount: string;
   refundTo: string;
   recipient: string;
+  /** Solana boxes only: where the coins (and any refund) go. */
+  solTo?: string;
   dry: boolean;
 };
 
@@ -48,8 +58,8 @@ export type Quote = {
 export type Status = { status: string; updatedAt?: string; swapDetails?: Record<string, unknown> };
 
 /** The bid msg the launchpad parses (contracts/launchpad.md). `box_id` travels as a string, as 1Click sends it. */
-export function bidMsg(boxId: number, recipient: string): string {
-  return JSON.stringify({ box_id: String(boxId), kind: 'xchain', recipient });
+export function bidMsg(boxId: number, recipient: string, solTo?: string): string {
+  return JSON.stringify({ box_id: String(boxId), kind: 'xchain', recipient, ...(solTo ? { sol_to: solTo } : {}) });
 }
 
 /** True while a quote may still be made: more than 5 minutes before close. */
@@ -72,7 +82,7 @@ export function quoteBody(input: QuoteInput, launchpadId: string, wnear: string,
     refundType: 'ORIGIN_CHAIN',
     recipient: launchpadId,
     recipientType: 'DESTINATION_CHAIN',
-    customRecipientMsg: bidMsg(input.boxId, input.recipient),
+    customRecipientMsg: bidMsg(input.boxId, input.recipient, input.solTo),
     deadline: new Date(deadlineMs).toISOString(),
   };
 }

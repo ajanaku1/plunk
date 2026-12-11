@@ -82,6 +82,9 @@ impl Launchpad {
             bx.mirror = Some(Mirror { coins: U128(mirror_part(POOL_COINS, bx.solana_share_bps)), wnear: U128(mirror_part(o.pool_near(), bx.solana_share_bps)), sent: false });
         }
         bx.opening = Some(o);
+        if crate::solana::sol_box(box_id).is_some() {
+            return Some(self.release_sol(box_id));
+        }
         Some(self.next_open_step(box_id))
     }
 
@@ -89,6 +92,10 @@ impl Launchpad {
     pub fn retry_open(&mut self, box_id: u64) -> Promise {
         let b = self.boxes.get(&box_id).expect("no such box");
         require!(b.phase == Phase::Opening, "not opening");
+        if let Some(sb) = crate::solana::sol_box(box_id) {
+            require!(sb.status == crate::solana::SolStatus::Bidding, "the raise is with the keeper");
+            return self.release_sol(box_id);
+        }
         self.next_open_step(box_id)
     }
 
@@ -98,6 +105,8 @@ impl Launchpad {
         let b = self.boxes.get(&box_id).expect("no such box").clone();
         require!(b.phase == Phase::Opening, "not opening");
         require!(env::block_timestamp() >= reveal_end(&b) + STUCK_NS, "not stuck yet");
+        // Once the raise is with the keeper it comes back only through `sol_return`.
+        require!(crate::solana::sol_box(box_id).is_none_or(|s| s.status == crate::solana::SolStatus::Bidding), "the raise is with the keeper");
         let o = b.opening.clone().unwrap_or_default();
         if !o.deposited[0] {
             self.mark_failed(box_id);
@@ -178,13 +187,15 @@ impl Launchpad {
             .collect();
         let c = clear(&input);
         let mut escrowed = 0u128;
+        // The dev tax is NEAR-only (design S3): on a Solana box the dev's fills are delivered like anyone's.
+        let taxed = crate::solana::sol_box(b.id).is_none();
         for (bid, f) in bids.iter_mut().zip(&c.fills) {
             bid.refund = U128(f.refund);
             if let BidKind::Sealed { tlock, .. } = &mut bid.kind {
                 *tlock = None;
             }
             // FR-022: the dev's own fills stay in escrow instead of becoming claimable.
-            if bid.recipient == b.dev {
+            if taxed && bid.recipient == b.dev {
                 escrowed += f.tokens;
                 bid.coins_paid = true;
             } else {

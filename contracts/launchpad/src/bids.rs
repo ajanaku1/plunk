@@ -94,6 +94,8 @@ struct Parsed {
     box_id: u64,
     recipient: AccountId,
     kind: BidKind,
+    /// Where the coins go when the box's coin lives on Solana.
+    sol_to: Option<String>,
 }
 
 fn parse_msg(sender: &AccountId, msg: &str) -> Result<Parsed, AccountId> {
@@ -117,7 +119,7 @@ fn parse_msg(sender: &AccountId, msg: &str) -> Result<Parsed, AccountId> {
         }
         _ => return Err(fallback),
     };
-    Ok(Parsed { box_id, recipient, kind })
+    Ok(Parsed { box_id, recipient, kind, sol_to: v["sol_to"].as_str().map(str::to_owned) })
 }
 
 #[near]
@@ -128,6 +130,9 @@ impl FungibleTokenReceiver for Launchpad {
     fn ft_on_transfer(&mut self, sender_id: AccountId, amount: U128, msg: String) -> PromiseOrValue<U128> {
         if env::predecessor_account_id() != self.config.wnear {
             return PromiseOrValue::Value(amount);
+        }
+        if self.take_return(&sender_id, amount.0, &msg) || self.take_rewards(amount.0, &msg) {
+            return PromiseOrValue::Value(U128(0));
         }
         if let Err(to) = parse_msg(&sender_id, &msg).and_then(|p| self.place_bid(&sender_id, amount.0, p)) {
             self.credit_late(to, amount.0);
@@ -201,7 +206,8 @@ impl Launchpad {
         let b = self.boxes.get_mut(&p.box_id).ok_or_else(reject)?;
         let open = b.phase == Phase::Bidding && env::block_timestamp() < b.close_at;
         let over_cap = guard.max_raise.0 > 0 && b.total_in.0 + amount > guard.max_raise.0;
-        if !open || guard.paused || over_cap || b.bid_count as usize >= MAX_BIDS {
+        let sol_blocked = crate::solana::bid_blocked(p.box_id, b.total_in.0, amount, p.sol_to.as_deref());
+        if !open || guard.paused || over_cap || sol_blocked || b.bid_count as usize >= MAX_BIDS {
             return Err(reject());
         }
         let id = b.bid_count;
@@ -219,6 +225,9 @@ impl Launchpad {
         let event = serde_json::json!({ "box_id": p.box_id, "kind": kind_name, "total_in": b.total_in, "bidder_count": b.bidder_count });
         mine.push(id);
         self.bids_by_recipient.insert(key, mine);
+        if let (Some(to), Some(_)) = (&p.sol_to, crate::solana::sol_box(p.box_id)) {
+            crate::solana::put_sol_to(p.box_id, id, to);
+        }
         let bid = Bid { id, bidder: sender.clone(), recipient: p.recipient, budget: U128(amount), kind: p.kind, tokens: U128(0), refund: U128(0), coins_paid: false, refund_paid: false };
         self.bids.insert((p.box_id, id), bid);
         events::emit("bid_placed", &event);

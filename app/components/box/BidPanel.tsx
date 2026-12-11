@@ -118,7 +118,7 @@ export function BidPanel({ box, nowNs, onPlaced }: BidPanelProps) {
       {(error || configError) && <p className="err">{error || configError}</p>}
       <p className="fine">
         You are refunded in full if your max is below the clearing price or the box fails. Clearing is pro-rata at the margin.
-        A max price is sealed on this device with a drand timelock and opens by itself when the box shuts; there is nothing to keep.
+        A max price goes on chain only as a hash commitment, with a drand-timelocked copy that opens by itself when the box shuts. The reveal is checked against the hash, so it can&apos;t change, and there is nothing to keep.
       </p>
       <div className="xchain">
         <span className="sol" />

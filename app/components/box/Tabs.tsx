@@ -57,7 +57,7 @@ function Details({ box }: { box: LaunchBox }) {
       <div><small>Dev share split</small><b>dev {pct(s.dev)} · holders {pct(s.holders)} · burn {pct(s.buyback_burn)} · keep {pct(s.buyback_keep)}</b></div>
       <div><small>Dev sell tax</small><b>90% → 0% over {Math.round(box.tax_window_secs / 3600)}h, paid to holders</b></div>
       <div><small>Liquidity</small><b>100% of LP held by {launchpadId}, never withdrawn</b></div>
-      <div><small>Sealed bids</small><b>drand quicknet timelock, auto-reveal at close</b></div>
+      <div><small>Sealed bids</small><b>commit-reveal: hash on chain, drand timelock reveals at close</b></div>
       {box.opening?.pool_id !== null && box.opening?.pool_id !== undefined && <div><small>Pool</small><b>Rhea #{box.opening.pool_id}</b></div>}
     </div>
   );

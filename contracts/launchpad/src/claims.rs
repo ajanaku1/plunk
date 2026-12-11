@@ -22,6 +22,7 @@ pub enum Undo {
     Coins { box_id: u64, bid_id: u32 },
     Refund { box_id: u64, bid_id: u32 },
     Late,
+    Reward { epoch: u64, sol_addr: String, amount: U128 },
 }
 
 #[near]
@@ -36,7 +37,14 @@ impl Launchpad {
         let (phase, coin) = (b.phase, b.coin_id.clone());
         require!(matches!(phase, Phase::Open | Phase::Failed), "box not settled");
         let mut bid = self.bids.get(&(box_id, bid_id)).cloned().expect("no such bid");
-        let (tokens, refund) = if phase == Phase::Failed { (0, bid.budget.0) } else { (bid.tokens.0, bid.refund.0) };
+        let sol = crate::solana::sol_box(box_id);
+        let (tokens, refund) = match (phase, &sol) {
+            (Phase::Failed, Some(s)) => (0, crate::solana::failed_refund(s, &bid, b)),
+            (Phase::Failed, None) => (0, bid.budget.0),
+            // A Solana box's coins are delivered on Solana by the keeper (`mark_delivered`).
+            (_, Some(_)) => (0, bid.refund.0),
+            _ => (bid.tokens.0, bid.refund.0),
+        };
         let pay_coins = tokens > 0 && !bid.coins_paid;
         let pay_refund = refund > 0 && !bid.refund_paid;
         require!(pay_coins || pay_refund, "nothing to claim");
@@ -44,7 +52,7 @@ impl Launchpad {
         bid.refund_paid |= pay_refund;
         self.bids.insert((box_id, bid_id), bid.clone());
         let coins = pay_coins.then(|| self.send_coins(coin, bid.recipient.clone(), tokens, box_id, bid_id));
-        let near = pay_refund.then(|| self.pay_near(bid.recipient, refund, Undo::Refund { box_id, bid_id }));
+        let near = pay_refund.then(|| self.pay_out(bid.recipient, crate::solana::sol_to(box_id, bid_id), refund, Undo::Refund { box_id, bid_id }));
         // A joint promise cannot be returned from a method, so the coin leg runs detached.
         match (coins, near) {
             (Some(c), Some(n)) => {
@@ -116,7 +124,7 @@ impl Launchpad {
             .then(Self::ext(env::current_account_id()).with_static_gas(GAS_CALLBACK).on_unwrapped(to, U128(amount), undo))
     }
 
-    fn undo(&mut self, undo: Undo, to: Option<AccountId>, amount: u128) {
+    pub(crate) fn undo(&mut self, undo: Undo, to: Option<AccountId>, amount: u128) {
         match undo {
             Undo::Coins { box_id, bid_id } | Undo::Refund { box_id, bid_id } => {
                 if let Some(mut b) = self.bids.get(&(box_id, bid_id)).cloned() {
@@ -127,6 +135,7 @@ impl Launchpad {
                     self.bids.insert((box_id, bid_id), b);
                 }
             }
+            Undo::Reward { epoch, sol_addr, amount } => crate::rewards::unclaim(epoch, &sol_addr, amount.0),
             Undo::Late => {
                 let to = to.expect("late payout has a recipient");
                 let prev = self.late.get(&to).copied().unwrap_or(0);

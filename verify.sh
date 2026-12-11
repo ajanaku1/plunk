@@ -76,6 +76,17 @@ checksh phase-4 "hourly workflow at :17 with manual trigger, no inline keys (R6)
 checksh phase-5 "xchain route tests green, OR K1 cut logged (FR-027/028)" 'if grep -Eq "^- \*\*K1 result:\*\* FAIL" '"$R"'; then grep -qi "K1 cut" IMPLEMENTATION.md; else cd app && pnpm exec vitest run api/xchain; fi'
 
 # --- phase-6: US5 + submission hygiene (T032–T036) ---
+ctest   sol-1   "Solana boxes: keeper config, bids need a Solana address and fit the cap, release, confirm, refunds via keeper, return (spec S1-S8)" -p plunk-launchpad --test solana --test solana_open --test solana_claims
+ctest   sol-1   "Solana box sandbox with real wNEAR: pool half reaches the keeper, confirm opens it, Solana bidder refunded through the keeper" -p integration --test solana -- --ignored
+ctest   sol-2   "Solana forwards: payouts queued for the keeper, deposit noted then finished, never redirected after" -p plunk-launchpad --test solana_fwd
+checksh sol-2   "Solana keeper: typecheck and unit tests (amounts, next step, delivery memos)" 'cd keeper && pnpm -s typecheck && pnpm -s test'
+checksh sol-2   "Solana devnet run: coin with minting off, pool locked for good, every winner paid once (needs SOL_VAULT_KEY_FILE, a funded throwaway key)" 'cd keeper && test -n "$SOL_VAULT_KEY_FILE" && node devnet-run.ts 2>&1 | grep -q "DEVNET RUN PASSED"'
+checksh sol-2   "Solana refunds: a testnet Solana box under its minimum fails and the keeper claims the bidder's refund (needs ~/.config/plunk-testnet keys)" 'cd keeper && node e2e-sol.ts refundrun 2>&1 | grep -q "REFUND RUN PASSED"'
+checksh sol-3   "Solana bid through the app: fake Solana wallet bids on a testnet Solana box, 1Click stood in, keeper pays the coins on devnet (needs ~/.config/plunk-testnet keys)" 'cd app && pnpm exec playwright test'
+ctest   sol-4   "\$PLUNK rewards ledger: keeper-only epochs in order, never more than funded, same Merkle tree as the keeper" -p plunk-launchpad --test rewards
+ctest   sol-4   "\$PLUNK snapshots on chain: lowest balance per epoch, a late buyer or a missed snapshot earns nothing that epoch" -p plunk-launchpad --test snapshots
+ctest   sol-4   "\$PLUNK rewards sandbox: one holder paid native NEAR by signature, one relayed to Solana, a late buyer earns only from the next epoch" -p integration --test rewards -- --ignored
+checksh sol-4   "\$PLUNK rewards keeper: pro-rata allocation, Merkle proofs, claim message signed as the contract expects" 'cd keeper && pnpm -s typecheck && node --test rewards.test.ts'
 checksh phase-6 "README has do-X-see-Y steps, NEAR tech list, unaudited, design-origin disclosure (FR-032)" 'test -f README.md && grep -qi "unaudited" README.md && grep -qi "darkroom" README.md && grep -qiE "near intents|1click" README.md && grep -qiE "see:" README.md'
 check   phase-6 "LICENSE present (Q-014)" test -s LICENSE
 checksh phase-6 "contract files gitignored (local tracking)" 'for f in design.md Goal.md prompt.md plan.md; do grep -qx "$f" .gitignore || exit 1; done'

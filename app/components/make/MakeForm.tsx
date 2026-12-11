@@ -7,6 +7,7 @@ import { SealedPrice, Tiles } from '@/components/board/Flap';
 import { launchpadId } from '@/config';
 import { useConfig } from '@/hooks/useConfig';
 import { useGuard } from '@/hooks/useGuard';
+import { useSolanaOn } from '@/hooks/useSolana';
 import { type TickerCheck, useTickerTaken } from '@/hooks/useTickerTaken';
 import { IMAGE_TYPES, MAX_BYTES } from '@/app/api/upload/handler';
 import { prepareArt, uploadArt } from '@/lib/image';
@@ -22,7 +23,10 @@ import { useToast } from '@/providers/toast';
 const SPLIT_KEYS: (keyof Split)[] = ['dev', 'holders', 'buyback_burn', 'buyback_keep'];
 const SPLIT_LABEL: Record<keyof Split, string> = { dev: 'Dev', holders: 'Holders', buyback_burn: 'Buyback & burn', buyback_keep: 'Buyback & keep' };
 
+type Chain = 'near' | 'solana';
+
 type Draft = {
+  chain: Chain;
   name: string;
   ticker: string;
   image: string;
@@ -36,7 +40,7 @@ type Draft = {
   split: Split;
 };
 
-const INITIAL: Draft = { name: '', ticker: '', image: '', description: '', roomMin: 5, minRaise: '10', feeBps: 100, taxDays: 1, solanaPct: 0, shared: false, split: ALL_DEV };
+const INITIAL: Draft = { chain: 'near', name: '', ticker: '', image: '', description: '', roomMin: 5, minRaise: '10', feeBps: 100, taxDays: 1, solanaPct: 0, shared: false, split: ALL_DEV };
 
 /** Mirrors contracts/launchpad/src/types.rs::validate so the button only enables what the contract accepts. */
 function problems(d: Draft, floor: bigint | undefined, ticker: TickerCheck): string[] {
@@ -181,6 +185,8 @@ export function MakeForm() {
   const patch = (p: Partial<Draft>) => setD((prev) => ({ ...prev, ...p }));
   const tickerCheck = useTickerTaken(d.ticker);
   const guard = useGuard();
+  const solanaOn = useSolanaOn();
+  const onSolana = d.chain === 'solana';
   const issues = problems(d, config ? BigInt(config.min_raise_floor) : undefined, tickerCheck);
   if (guard?.paused) issues.push('Plunk is paused: no new boxes right now.');
   if (guard?.mirror_off && d.solanaPct > 0) issues.push('The Solana share is switched off for now. Set it to 0.');
@@ -192,7 +198,8 @@ export function MakeForm() {
     if (!config || issues.length) return;
     setBusy(true);
     try {
-      const id = (await call({ contractId: launchpadId, method: 'create_box', args: { args: toArgs(d) }, deposit: config.creation_fee, gas: tgas(100) })) as number;
+      const method = onSolana ? 'create_solana_box' : 'create_box';
+      const id = (await call({ contractId: launchpadId, method, args: { args: toArgs(d) }, deposit: config.creation_fee, gas: tgas(100) })) as number;
       notify(`Box #${id} is live. Bidding is open for ${d.roomMin} minutes.`, txLink(lastTx()));
       router.push(`/box/${id}`);
     } catch (err) {
@@ -221,6 +228,15 @@ export function MakeForm() {
 
         <section className="card pad sec">
           <h2><span>02</span>The box</h2>
+          {solanaOn && (
+            <Field id="chain" label="Where the coin lives" hint={onSolana ? 'Solana' : 'NEAR'}>
+              <div id="chain" className="seg full" role="radiogroup" aria-label="Where the coin lives">
+                <button type="button" aria-pressed={!onSolana} onClick={() => patch({ chain: 'near' })}>NEAR</button>
+                <button type="button" aria-pressed={onSolana} onClick={() => patch({ chain: 'solana', solanaPct: 0 })}>Solana</button>
+              </div>
+              <p className="hint">{onSolana ? 'The auction still runs on NEAR. Bidders pay from Solana wallets; the coin, its locked Meteora pool and every payout are on Solana. The raise is capped per Solana box, and there is no dev sell tax.' : 'The coin, its locked Rhea pool and every payout are on NEAR.'}</p>
+            </Field>
+          )}
           <div className="row2">
             <Field id="room" label="Bidding room" hint={`${d.roomMin} min`}>
               <input id="room" className="range" type="range" min={2} max={10} step={1} value={d.roomMin} onChange={(e) => patch({ roomMin: Number(e.target.value) })} />
@@ -231,11 +247,11 @@ export function MakeForm() {
               <p className="hint">Below this at close, the box fails and everyone is refunded in full.</p>
             </Field>
           </div>
-          <Field id="tax" label="Dev sell tax window" hint={`${d.taxDays} day${d.taxDays === 1 ? '' : 's'}`}>
+          {!onSolana && <Field id="tax" label="Dev sell tax window" hint={`${d.taxDays} day${d.taxDays === 1 ? '' : 's'}`}>
             <input id="tax" className="range" type="range" min={1} max={7} step={1} value={d.taxDays} onChange={(e) => patch({ taxDays: Number(e.target.value) })} />
             <p className="hint">Your own sells are taxed 90% → 0% over this window; the tax goes to holders. Buyers see it before they bid.</p>
-          </Field>
-          {!guard?.mirror_off && (
+          </Field>}
+          {!guard?.mirror_off && !onSolana && (
             <Field id="sol" label="Solana share of the pool" hint={d.solanaPct === 0 ? 'off' : `${d.solanaPct}%`}>
               <input id="sol" className="range" type="range" min={0} max={50} step={5} value={d.solanaPct} onChange={(e) => patch({ solanaPct: Number(e.target.value) })} />
               <p className="hint">At Open this share of the pool&apos;s coins and NEAR is held by the box for the coin&apos;s Solana pool instead of going to Rhea. The Solana pool is not live yet: until it is, a held share cannot be sent or returned, so leave this off unless you are testing.</p>
@@ -247,7 +263,7 @@ export function MakeForm() {
           <h2><span>03</span>Trading fee</h2>
           <Field id="fee" label="Fee per trade (gross)" hint={pct(d.feeBps)}>
             <input id="fee" className="range" type="range" min={FEE_BPS[0]} max={FEE_BPS[1]} step={10} value={d.feeBps} onChange={(e) => patch({ feeBps: Number(e.target.value) })} />
-            <p className="hint">Rhea keeps 20% of it, the protocol 5%, you 75%. Fixed for the life of the coin.</p>
+            <p className="hint">{onSolana ? 'Meteora' : 'Rhea'} keeps 20% of it, the protocol 5%, you 75%. Fixed for the life of the coin.</p>
           </Field>
           <label className="toggle"><input type="checkbox" checked={d.shared} onChange={(e) => patch({ shared: e.target.checked })} /> Share your 75% with holders and buybacks</label>
           {d.shared && <SplitEditor split={d.split} onChange={(split) => patch({ split })} />}

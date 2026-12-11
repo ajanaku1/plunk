@@ -15,6 +15,7 @@ const ICONS = {
   boxes: 'M4 5h7v7H4zM13 5h7v7h-7zM4 14h7v7H4zM13 14h7v7h-7z',
   make: 'M12 5v14M5 12h14',
   docs: 'M5 4h10l4 4v12H5zM15 4v4h4M8 13h8M8 17h8',
+  rewards: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM14.5 9.5c-.4-.9-1.4-1.5-2.5-1.5-1.4 0-2.5.8-2.5 2s1.1 1.6 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2c-1.1 0-2.1-.6-2.5-1.5M12 6.5V8M12 16v1.5',
   sun: 'M12 4v2M12 18v2M4 12h2M18 12h2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
   collapse: 'M15 5l-7 7 7 7',
@@ -25,6 +26,7 @@ const ICONS = {
 const NAV = [
   { href: '/', label: 'Boxes', icon: ICONS.boxes },
   { href: '/make', label: 'Make a box', icon: ICONS.make },
+  { href: '/rewards', label: 'Rewards', icon: ICONS.rewards },
   { href: '/docs', label: 'Docs', icon: ICONS.docs },
 ];
 
