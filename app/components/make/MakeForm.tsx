@@ -1,23 +1,17 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { Coin } from '@/components/board/Coin';
 import { SealedPrice, Tiles } from '@/components/board/Flap';
 import { launchpadId } from '@/config';
 import { useConfig } from '@/hooks/useConfig';
-import { useGuard } from '@/hooks/useGuard';
 import { type TickerCheck, useTickerTaken } from '@/hooks/useTickerTaken';
 import { IMAGE_TYPES, MAX_BYTES } from '@/app/api/upload/handler';
 import { prepareArt, uploadArt } from '@/lib/image';
 import { messageOf } from '@/lib/errors';
-import { txLink } from '@/lib/txlink';
-import { ALL_DEV, breakdown, pct, splitIsValid } from '@/lib/fees';
+import { ALL_DEV, breakdown, pct } from '@/lib/fees';
 import { formatNear, parseNear } from '@/lib/format';
-import { tgas } from '@/lib/gas';
-import { type BoxArgs, FEE_BPS, ROOM_SECS, SOLANA_SHARE_BPS, type Split, TAX_WINDOW_SECS, TICKER_RE } from '@/lib/launchpad';
-import { useNear } from '@/providers/near-provider';
-import { useToast } from '@/providers/toast';
+import { FEE_BPS, type Split, TICKER_RE } from '@/lib/launchpad';
 
 const SPLIT_KEYS: (keyof Split)[] = ['dev', 'holders', 'buyback_burn', 'buyback_keep'];
 const SPLIT_LABEL: Record<keyof Split, string> = { dev: 'Dev', holders: 'Holders', buyback_burn: 'Buyback & burn', buyback_keep: 'Buyback & keep' };
@@ -31,42 +25,13 @@ type Draft = {
   minRaise: string;
   feeBps: number;
   taxDays: number;
-  solanaPct: number;
   shared: boolean;
   split: Split;
 };
 
-const INITIAL: Draft = { name: '', ticker: '', image: '', description: '', roomMin: 5, minRaise: '10', feeBps: 100, taxDays: 1, solanaPct: 0, shared: false, split: ALL_DEV };
+const INITIAL: Draft = { name: '', ticker: '', image: '', description: '', roomMin: 5, minRaise: '10', feeBps: 100, taxDays: 1, shared: false, split: ALL_DEV };
 
 /** Mirrors contracts/launchpad/src/types.rs::validate so the button only enables what the contract accepts. */
-function problems(d: Draft, floor: bigint | undefined, ticker: TickerCheck): string[] {
-  const out: string[] = [];
-  const raise = parseNear(d.minRaise);
-  if (!d.name.trim()) out.push('Name is required.');
-  if (!TICKER_RE.test(d.ticker)) out.push('Ticker: 2–10 characters, a–z and 0–9.');
-  else if (ticker === 'taken') out.push(`$${d.ticker} is taken. Pick another ticker.`);
-  else if (ticker === 'checking') out.push('Checking the ticker…');
-  if (d.roomMin * 60 < ROOM_SECS[0] || d.roomMin * 60 > ROOM_SECS[1]) out.push('Room: 2–10 minutes.');
-  if (d.feeBps < FEE_BPS[0] || d.feeBps > FEE_BPS[1]) out.push('Fee: 0.5–3%.');
-  if (d.taxDays * 86_400 < TAX_WINDOW_SECS[0] || d.taxDays * 86_400 > TAX_WINDOW_SECS[1]) out.push('Dev-tax window: 1–7 days.');
-  if (raise === null) out.push('Minimum raise must be a number.');
-  else if (floor !== undefined && raise < floor) out.push(`Minimum raise is at least ${formatNear(floor, 2)} NEAR.`);
-  if (d.solanaPct * 100 < SOLANA_SHARE_BPS[0] || d.solanaPct * 100 > SOLANA_SHARE_BPS[1]) out.push('Solana share: 0–50%.');
-  if (d.shared && !splitIsValid(d.split)) out.push('Fee split must add up to 100%.');
-  return out;
-}
-
-function toArgs(d: Draft): BoxArgs {
-  return {
-    meta: { name: d.name.trim(), ticker: d.ticker, image: d.image.trim(), description: d.description.trim() },
-    room_secs: d.roomMin * 60,
-    min_raise: (parseNear(d.minRaise) ?? 0n).toString(),
-    fee_bps: d.feeBps,
-    split: d.shared ? d.split : null,
-    tax_window_secs: d.taxDays * 86_400,
-    solana_share_bps: d.solanaPct * 100,
-  };
-}
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -141,9 +106,8 @@ function SplitEditor({ split, onChange }: { split: Split; onChange: (s: Split) =
   );
 }
 
-function Summary({ d, creationFee, issues, busy, connected }: { d: Draft; creationFee: string | undefined; issues: string[]; busy: boolean; connected: boolean }) {
+function Summary({ d, creationFee }: { d: Draft; creationFee: string | undefined }) {
   const b = breakdown(d.feeBps, d.shared ? d.split : ALL_DEV);
-  const label = !connected ? 'Connect wallet' : busy ? 'Signing…' : creationFee ? `Create box · pay ${formatNear(creationFee, 3)} Ⓝ` : 'Loading fee…';
   return (
     <section className="card pad">
       <div className="h3"><span>Every trade pays {pct(b.grossBps)}</span><span>net of Rhea</span></div>
@@ -162,53 +126,27 @@ function Summary({ d, creationFee, issues, busy, connected }: { d: Draft; creati
         <div><span>Raise fee</span><b>1% of accepted NEAR at Open</b></div>
         <div><span>Supply</span><b>1B · 500M to bidders · 500M to the pool</b></div>
         <div><span>Liquidity</span><b>locked under {launchpadId} forever</b></div>
-        {d.solanaPct > 0 && <div><span>Solana share</span><b>{d.solanaPct}% held at Open</b></div>}
       </div>
-      <button className="cta" type="submit" disabled={busy || (connected && (issues.length > 0 || !creationFee))}>{label}</button>
-      {connected && issues.length > 0 && <p className="err">{issues[0]}</p>}
+      <button className="cta" type="submit" disabled>Opens on Solana</button>
+      <p className="hint">New boxes launch on Solana. Making a box opens once the Solana program is live on devnet.</p>
     </section>
   );
 }
 
 export function MakeForm() {
-  const router = useRouter();
-  const { accountId, signIn, call, lastTx } = useNear();
   const { config, error: configError } = useConfig();
-  const { notify } = useToast();
   const [d, setD] = useState<Draft>(INITIAL);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const patch = (p: Partial<Draft>) => setD((prev) => ({ ...prev, ...p }));
   const tickerCheck = useTickerTaken(d.ticker);
-  const guard = useGuard();
-  const issues = problems(d, config ? BigInt(config.min_raise_floor) : undefined, tickerCheck);
-  if (guard?.paused) issues.push('Plunk is paused: no new boxes right now.');
-  if (guard?.mirror_off && d.solanaPct > 0) issues.push('The Solana share is switched off for now. Set it to 0.');
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError('');
-    if (!accountId) return void signIn().catch((err: unknown) => setError(messageOf(err)));
-    if (!config || issues.length) return;
-    setBusy(true);
-    try {
-      const id = (await call({ contractId: launchpadId, method: 'create_box', args: { args: toArgs(d) }, deposit: config.creation_fee, gas: tgas(100) })) as number;
-      notify(`Box #${id} is live. Bidding is open for ${d.roomMin} minutes.`, txLink(lastTx()));
-      router.push(`/box/${id}`);
-    } catch (err) {
-      setError(messageOf(err));
-      setBusy(false);
-    }
-  };
 
   return (
-    <form className="page narrow gutter in" onSubmit={(e) => void submit(e)}>
+    <form className="page narrow gutter in" onSubmit={(e: FormEvent) => e.preventDefault()}>
       <main className="main">
         <section className="card pad sec">
           <h2><span>01</span>Identity</h2>
           <Preview d={d} />
           <div className="row2">
-            <Field id="name" label="Name"><div className="input"><input id="name" value={d.name} maxLength={40} placeholder="Frog on NEAR" onChange={(e) => patch({ name: e.target.value })} /></div></Field>
+            <Field id="name" label="Name"><div className="input"><input id="name" value={d.name} maxLength={40} placeholder="Frog" onChange={(e) => patch({ name: e.target.value })} /></div></Field>
             <Field id="ticker" label="Ticker" hint={TICKER_HINT[tickerCheck] ?? `${d.ticker || 'ticker'}.${launchpadId}`}>
               <div className="input" aria-invalid={d.ticker !== '' && !TICKER_RE.test(d.ticker)}>
                 <span>$</span><input id="ticker" value={d.ticker} maxLength={10} placeholder="frog" onChange={(e) => patch({ ticker: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })} />
@@ -235,12 +173,6 @@ export function MakeForm() {
             <input id="tax" className="range" type="range" min={1} max={7} step={1} value={d.taxDays} onChange={(e) => patch({ taxDays: Number(e.target.value) })} />
             <p className="hint">Your own sells are taxed 90% → 0% over this window; the tax goes to holders. Buyers see it before they bid.</p>
           </Field>
-          {!guard?.mirror_off && (
-            <Field id="sol" label="Solana share of the pool" hint={d.solanaPct === 0 ? 'off' : `${d.solanaPct}%`}>
-              <input id="sol" className="range" type="range" min={0} max={50} step={5} value={d.solanaPct} onChange={(e) => patch({ solanaPct: Number(e.target.value) })} />
-              <p className="hint">At Open this share of the pool&apos;s coins and NEAR is held by the box for the coin&apos;s Solana pool instead of going to Rhea. The Solana pool is not live yet: until it is, a held share cannot be sent or returned, so leave this off unless you are testing.</p>
-            </Field>
-          )}
         </section>
 
         <section className="card pad sec">
@@ -253,10 +185,10 @@ export function MakeForm() {
           {d.shared && <SplitEditor split={d.split} onChange={(split) => patch({ split })} />}
           {d.shared && <p className="hint">Later you can only move more away from yourself, never back.</p>}
         </section>
-        {(error || configError) && <p className="err">{error || configError}</p>}
+        {configError && <p className="err">{configError}</p>}
       </main>
       <aside className="side">
-        <Summary d={d} creationFee={config?.creation_fee} issues={issues} busy={busy} connected={!!accountId} />
+        <Summary d={d} creationFee={config?.creation_fee} />
       </aside>
     </form>
   );

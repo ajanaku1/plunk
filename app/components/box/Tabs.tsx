@@ -1,48 +1,8 @@
 'use client';
 
-import { useState } from 'react';
 import { launchpadId } from '@/config';
 import { pct } from '@/lib/fees';
-import { formatCoinsM, formatNear, pricePerMillion } from '@/lib/format';
-import { type Bid, type BoxState, kindLabel, type LaunchBox, revealedPrice } from '@/lib/launchpad';
-import { claimable } from '@/components/box/ClaimsPanel';
-import { useNear } from '@/providers/near-provider';
-
-type TabsProps = { box: LaunchBox; state: BoxState; bids: Bid[]; onClaim: (bid: Bid) => void; busy: boolean };
-
-function outcome(bid: Bid, state: BoxState, box: LaunchBox): string {
-  if (state === 'open' && bid.recipient === box.dev && BigInt(bid.tokens) === 0n) return `dev fill → escrow${BigInt(bid.refund) > 0n ? ` · ${formatNear(bid.refund, 2)} Ⓝ back` : ''}`;
-  if (state === 'open') return `${formatCoinsM(bid.tokens)}M coins · ${formatNear(bid.refund, 2)} Ⓝ back`;
-  if (state === 'failed') return `refund ${formatNear(bid.budget, 2)} Ⓝ`;
-  if (state === 'bidding') return 'in the box';
-  return 'clearing…';
-}
-
-function BidRow({ bid, state, box, onClaim, busy }: { bid: Bid; state: BoxState; box: LaunchBox; onClaim: (b: Bid) => void; busy: boolean }) {
-  const kind = kindLabel(bid.kind);
-  const price = revealedPrice(bid.kind);
-  const canClaim = claimable(bid, state);
-  return (
-    <tr>
-      <td>#{bid.id}</td>
-      <td>
-        <span className={`tag ${kind === 'Cross-chain' ? 'xchain' : kind.toLowerCase()}`}>{kind}</span>
-      </td>
-      <td className="r">{formatNear(bid.budget, 2)} Ⓝ</td>
-      <td className="r" style={{ color: 'var(--muted)' }}>
-        {kind === 'Sealed' ? (price ? `${pricePerMillion(price).toFixed(3)} Ⓝ/1M` : '•••') : 'market'}
-      </td>
-      <td className="r">{outcome(bid, state, box)}</td>
-      <td className="r">
-        {canClaim && (
-          <button type="button" className="chip" disabled={busy} onClick={() => onClaim(bid)}>
-            Claim
-          </button>
-        )}
-      </td>
-    </tr>
-  );
-}
+import type { LaunchBox } from '@/lib/launchpad';
 
 function Details({ box }: { box: LaunchBox }) {
   const s = box.split;
@@ -63,31 +23,15 @@ function Details({ box }: { box: LaunchBox }) {
   );
 }
 
-export function Tabs({ box, state, bids, onClaim, busy }: TabsProps) {
-  const { accountId } = useNear();
-  const [tab, setTab] = useState<'mine' | 'details'>('mine');
+/** The rules this old NEAR test box ran under. Bids and claims are closed, so there is no "your bids" tab. */
+export function Tabs({ box }: { box: LaunchBox }) {
   return (
     <section className="card">
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'mine'} onClick={() => setTab('mine')}>Your bids</button>
-        <button role="tab" aria-selected={tab === 'details'} onClick={() => setTab('details')}>Details</button>
+        <button role="tab" aria-selected>Details</button>
       </div>
       <div className="tabpanel">
-        {tab === 'details' && <Details box={box} />}
-        {tab === 'mine' && !accountId && <div className="empty">Connect a wallet to see your bids.</div>}
-        {tab === 'mine' && accountId && bids.length === 0 && <div className="empty">No bids from {accountId} yet.</div>}
-        {tab === 'mine' && bids.length > 0 && (
-          <div className="tbl-wrap">
-            <table>
-              <thead>
-                <tr><th>Bid</th><th>Type</th><th className="r">Amount</th><th className="r">Max price</th><th className="r">Outcome</th><th className="r"></th></tr>
-              </thead>
-              <tbody>
-                {bids.map((b) => <BidRow key={b.id} bid={b} state={state} box={box} onClaim={onClaim} busy={busy} />)}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <Details box={box} />
       </div>
     </section>
   );

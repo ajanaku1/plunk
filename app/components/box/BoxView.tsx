@@ -3,14 +3,9 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ActivityChart } from '@/components/box/ActivityChart';
-import { BidPanel } from '@/components/box/BidPanel';
-import { ClaimsPanel, claimable } from '@/components/box/ClaimsPanel';
-import { DevPanel } from '@/components/box/DevPanel';
 import { Identity } from '@/components/box/Identity';
 import { Stage } from '@/components/box/Stage';
 import { TaxCard } from '@/components/box/TaxCard';
-import { OpeningPanel } from '@/components/box/OpeningPanel';
-import { RevealPanel } from '@/components/box/RevealPanel';
 import { Tabs } from '@/components/box/Tabs';
 import { launchpadId } from '@/config';
 import { meterSegments } from '@/lib/board';
@@ -20,24 +15,9 @@ import { useConfig } from '@/hooks/useConfig';
 import { useReserves } from '@/hooks/useReserves';
 import { MarketRow } from '@/components/terminal/MarketRow';
 import { PriceChart } from '@/components/terminal/PriceChart';
-import { Rewards } from '@/components/terminal/Rewards';
-import { SwapPanel } from '@/components/terminal/SwapPanel';
 import { TradesFeed } from '@/components/terminal/TradesFeed';
-import { messageOf } from '@/lib/errors';
-import { txLink } from '@/lib/txlink';
-import { fmt, formatCoinsM, formatNear, toNumber } from '@/lib/format';
-import { tgas } from '@/lib/gas';
-import { useStorageMin } from '@/hooks/useStorageMin';
-import { type Bid, type BoxState, type LaunchBox, stateOf } from '@/lib/launchpad';
-import { type Action, useNear } from '@/providers/near-provider';
-import { useToast } from '@/providers/toast';
-
-/** An Open claim carries the coin's registration cost in case the recipient is not registered yet. */
-function claimActions(box: LaunchBox, bids: Bid[], state: BoxState, coinMin: string): Action[] {
-  return bids
-    .filter((b) => claimable(b, state))
-    .map((b) => ({ method: 'claim_bid', args: { box_id: box.id, bid_id: b.id }, deposit: state === 'open' ? coinMin : '0', gas: tgas(100) }));
-}
+import { fmt, formatNear, toNumber } from '@/lib/format';
+import { type BoxState, type LaunchBox, stateOf } from '@/lib/launchpad';
 
 function Progress({ box, state }: { box: LaunchBox; state: BoxState }) {
   const total = toNumber(box.total_in);
@@ -51,6 +31,16 @@ function Progress({ box, state }: { box: LaunchBox; state: BoxState }) {
         {Array.from({ length: 22 }, (_, k) => <i key={k} className={`${k < lit ? 'on' : ''}${k === marker ? ' min' : ''}`} />)}
       </div>
       <div className="row"><span>In: <b>{formatNear(box.total_in, 1)} Ⓝ</b></span><span>Min: <b>{formatNear(box.min_raise, 1)} Ⓝ</b></span></div>
+    </div>
+  );
+}
+
+/** Every box on the site today is an old NEAR test box: readable, but closed to bids, claims and trades. */
+function OldTestBox() {
+  return (
+    <div className="oldbox" role="note">
+      <b>Old test box</b>
+      <p>This box ran on NEAR testnet. Bidding, claims and trading are closed. New boxes launch on Solana.</p>
     </div>
   );
 }
@@ -69,16 +59,11 @@ function Rules() {
 }
 
 export function BoxView({ id }: { id: number }) {
-  const { box, bids, nowNs, error, refresh } = useBox(id);
+  const { box, nowNs, error } = useBox(id);
   const samples = useActivity(box);
   const { config } = useConfig();
-  const coinMin = useStorageMin(box?.coin_id);
   const open = box?.phase === 'Open';
   const pool = useReserves(open ? config?.exchange : undefined, box?.opening?.pool_id ?? null);
-  const { batch, accountId, lastTx } = useNear();
-  const { notify } = useToast();
-  const [busy, setBusy] = useState(false);
-  const [claimError, setClaimError] = useState('');
   const [cinema, setCinema] = useState<{ t: number } | null>(null);
   useEffect(() => {
     const q = new URLSearchParams(location.search);
@@ -103,32 +88,11 @@ export function BoxView({ id }: { id: number }) {
   const state = stateOf(box, nowNs);
   if (cinema && state === 'open') return <Stage box={box} state={state} nowNs={nowNs} cinema startT={cinema.t} onExit={() => setCinema(null)} />;
 
-  const claim = async (only?: Bid) => {
-    const actions = claimActions(box, only ? [only] : bids, state, coinMin);
-    if (!actions.length) return;
-    setBusy(true);
-    setClaimError('');
-    try {
-      await batch({ contractId: launchpadId, actions });
-      notify(state === 'open' ? `Claimed. $${box.meta.ticker.toUpperCase()} and any refund are in your wallet.` : 'Refund claimed.', txLink(lastTx()));
-      await refresh();
-    } catch (e) {
-      setClaimError(messageOf(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const chartNote = state === 'failed' ? 'No pool was created.' : 'Totals only. Prices do not exist until the box clears.';
   const ticker = box.meta.ticker.toUpperCase();
-  // what you received, only for a bidder in an open box (the dev's fill goes to escrow)
-  const got = accountId && accountId !== box.dev ? bids.reduce((a, b) => a + BigInt(b.tokens), 0n) : 0n;
-  const mine = state === 'open' && got > 0n ? `${formatCoinsM(got)}M` : undefined;
-  // a bidder whose every bid was turned away (max price under the final price): coins 0, money back
-  const missed = state === 'open' && !!accountId && accountId !== box.dev && bids.length > 0 && got === 0n && bids.some((b) => BigInt(b.refund) > 0n);
   return (
     <>
-      <Stage box={box} state={state} nowNs={nowNs} onStep={refresh} mine={mine} missed={missed} />
+      <Stage box={box} state={state} nowNs={nowNs} />
       <div className="page gutter in">
         <main className="main">
           <Identity box={box} state={state} nowNs={nowNs} />
@@ -141,27 +105,14 @@ export function BoxView({ id }: { id: number }) {
           ) : (
             <ActivityChart samples={samples} bidders={box.bidder_count} bids={box.bid_count} note={chartNote} />
           )}
-          <Tabs box={box} state={state} bids={bids} onClaim={(b) => void claim(b)} busy={busy} />
+          <Tabs box={box} />
         </main>
         <aside className="side">
-          {state === 'open' && config && (
-            <section className="card pad swapcard">
-              <SwapPanel box={box} config={config} reserves={pool.reserves} onTraded={refresh} />
-            </section>
-          )}
           <section className="card pad bidcard">
             <Progress box={box} state={state} />
-            <div style={{ marginTop: 14 }}>
-              {state === 'bidding' && <BidPanel box={box} nowNs={nowNs} onPlaced={refresh} />}
-              {state === 'reveal' && <RevealPanel box={box} onRevealed={refresh} />}
-              {state === 'opening' && <OpeningPanel box={box} onStep={refresh} />}
-              {(state === 'open' || state === 'failed') && <ClaimsPanel box={box} state={state} bids={bids} onClaimAll={() => void claim()} busy={busy} />}
-              {claimError && <p className="err">{claimError}</p>}
-              {error && <p className="err">Refresh failed: {error}</p>}
-            </div>
+            <OldTestBox />
+            {error && <p className="err">Refresh failed: {error}</p>}
           </section>
-          {state === 'open' && <Rewards box={box} refreshKey={box.last_harvest_epoch} />}
-          {state === 'open' && accountId === box.dev && <DevPanel box={box} nowNs={nowNs} onChange={refresh} />}
           {state === 'open' && <TaxCard box={box} nowNs={nowNs} />}
           <Rules />
         </aside>

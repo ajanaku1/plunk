@@ -7,7 +7,6 @@ import { BoardRows } from '@/components/home/BoardRows';
 import { Hero } from '@/components/home/Hero';
 import { justOpened, OpenedGrid } from '@/components/home/OpenedGrid';
 import { HowItWorks, matchesQuery, type Sort, SORT_LABEL, SORTS, sortBoxes, StatsStrip } from '@/components/home/HomeExtras';
-import { launchpadId } from '@/config';
 import { useBoxes } from '@/hooks/useBoxes';
 import { useTape } from '@/hooks/useTape';
 import { type BoxState, stateOf } from '@/lib/launchpad';
@@ -38,7 +37,7 @@ export function Home() {
       <Hero boxes={boxes} nowNs={nowNs} loaded={loaded} />
       <div className="gutter in bd-wrap">
         <div className="bd-main">
-          <div className="h3"><span>Boxes</span><span>{boxes.length} on {launchpadId}</span></div>
+          <div className="h3"><span>Old test boxes</span><span>{boxes.length} on NEAR testnet · read only</span></div>
           <div className="toolbar">
             <div className="filters" role="group" aria-label="Filter boxes">
               {FILTERS.map((f) => (

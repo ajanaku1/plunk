@@ -27,7 +27,7 @@ export function StatsStrip({ boxes, nowNs }: { boxes: LaunchBox[]; nowNs: number
 }
 
 const STEPS = [
-  { n: '01', t: 'Plunk NEAR in', d: 'Set a budget, optionally a max price. Nobody sees a price while the room is open.' },
+  { n: '01', t: 'Put in a bid', d: 'Set a budget, optionally a max price. Nobody sees a price while the room is open.' },
   { n: '02', t: 'The box opens', d: 'One clearing price for everyone. Bids below it are refunded in full.' },
   { n: '03', t: 'Trade and earn', d: 'Liquidity is locked forever. Fees and the dev sell tax flow to holders every hour.' },
 ] as const;
