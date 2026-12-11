@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ActivityRail } from '@/components/home/ActivityRail';
 import { BoardRows } from '@/components/home/BoardRows';
 import { Hero } from '@/components/home/Hero';
+import { OpenNow } from '@/components/home/OpenNow';
 import { justOpened, OpenedGrid } from '@/components/home/OpenedGrid';
 import { HowItWorks, matchesQuery, type Sort, SORT_LABEL, SORTS, sortBoxes, StatsStrip } from '@/components/home/HomeExtras';
 import { useBoxes } from '@/hooks/useBoxes';
@@ -34,6 +35,7 @@ export function Home() {
   const rows = shown.filter((b) => !featured.includes(b));
   return (
     <>
+      <OpenNow />
       <Hero boxes={boxes} nowNs={nowNs} loaded={loaded} />
       <div className="gutter in bd-wrap">
         <div className="bd-main">

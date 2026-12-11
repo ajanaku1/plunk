@@ -39,8 +39,8 @@ export function SolWalletButton({ rail = false }: { rail?: boolean }) {
   let button;
   if (connecting) button = <button className={`${cls} on`} disabled aria-busy="true">Connecting…</button>;
   else if (account) button = <button className={`${cls} on`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}><span className="dot" /><span>{short(account.address)}</span></button>;
-  else if (wallets.length === 1) button = <button className={cls} onClick={() => pick(0)}><span>Connect Solana wallet</span></button>;
-  else button = <button className={cls} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}><span>Connect Solana wallet</span></button>;
+  else if (wallets.length === 1) button = <button className={cls} onClick={() => pick(0)}><span className="long">Connect Solana wallet</span><span className="short">Connect</span></button>;
+  else button = <button className={cls} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}><span className="long">Connect Solana wallet</span><span className="short">Connect</span></button>;
 
   return (
     <div className={rail ? 'wallet rail-wallet' : 'wallet'} ref={box}>

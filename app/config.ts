@@ -34,3 +34,6 @@ export const ROBINHOOD_CHAIN_ON = false;
 
 /** Raise caps for the first mainnet launches (founder, 2026-12-09). */
 export const RAISE_CAP = { solana: '5 SOL', robinhood: '0.2 ETH' } as const;
+
+/** The founder's X and Telegram alert channels. Empty until he creates them; empty links are not shown. */
+export const ALERT_LINKS: { x: string; telegram: string } = { x: '', telegram: '' };

@@ -1,80 +1,89 @@
 import type { Metadata } from 'next';
 import { Tiles } from '@/components/board/Flap';
-import { explorerAccount, launchpadId } from '@/config';
+import { RAISE_CAP } from '@/config';
 
-export const metadata: Metadata = { title: 'How Plunk works', description: 'Boxes, bids, the one clearing price, fees, the dev sell tax and holder rewards.' };
+export const metadata: Metadata = { title: 'How Plunk works', description: 'Sealed bids, one clearing price, locked pools, fees and holder rewards.' };
 
 export default function DocsPage() {
   return (
     <article className="docs gutter in">
       <header>
         <h1>How Plunk works</h1>
-        <p className="lead">A meme coin launch is a sealed box. Everyone plunks NEAR in, the box shuts, and it opens at one price for everyone. No sniping, no bonding-curve race, no first-block advantage.</p>
+        <p className="lead">A coin launch is a sealed box. Everyone bids while it is open, it shuts, and it opens at one price for everyone. Nobody can snipe it and nobody can front-run it.</p>
       </header>
 
       <ol className="dc-steps" aria-label="The three steps">
-        <li><Tiles text="01" label="Step 1" className="dc-n" /><b>Plunk in</b><span>Everyone plunks NEAR in while the room is open.</span></li>
-        <li><Tiles text="02" label="Step 2" className="dc-n" /><b>The box shuts</b><span>Sealed prices unlock on their own.</span></li>
-        <li><Tiles text="03" label="Step 3" className="dc-n" /><b>One price</b><span>It opens at one price for everyone.</span></li>
+        <li><Tiles text="01" label="Step 1" className="dc-n" /><b>Bid</b><span>Send a sealed bid while the box is open.</span></li>
+        <li><Tiles text="02" label="Step 2" className="dc-n" /><b>The box shuts</b><span>Sealed bids unlock on their own.</span></li>
+        <li><Tiles text="03" label="Step 3" className="dc-n" /><b>One price</b><span>Everyone pays the same price.</span></li>
       </ol>
 
       <div className="dc-facts" aria-label="The numbers">
-        <div><Tiles text="1B" label="1 billion supply" /><small>Supply · 500M bidders, 500M pool</small></div>
-        <div><Tiles text="2-10" label="2 to 10 minutes" /><small>Bidding room, in minutes</small></div>
-        <div><Tiles text="60" label="60 seconds" /><small>Seconds of Reveal after close</small></div>
-        <div><Tiles text="1%" label="1 percent" /><small>Raise fee</small></div>
-        <div><Tiles text="90-0%" label="90 to 0 percent" /><small>Dev sell tax over 1 to 7 days</small></div>
+        <div><Tiles text="2-10" label="2 to 10 minutes" /><small>Minutes a box is open</small></div>
+        <div><Tiles text="1" label="one price" /><small>Price everyone pays</small></div>
+        <div><Tiles text="12H" label="12 hours" /><small>Between holder payouts</small></div>
+        <div><Tiles text="5 SOL" label="5 SOL" /><small>Raise cap per box, first launches</small></div>
       </div>
 
       <details className="dc-sec" open>
         <summary><span>01</span>The box</summary>
-        <p>A dev makes a box: name, ticker, an optional image, a bidding room of 2 to 10 minutes, a minimum raise, a trading fee and a dev-tax window. Making it costs a small creation fee that pays for the coin&apos;s storage. The coin lives at <code>ticker.{launchpadId}</code> and is minted by the launchpad, so its supply and liquidity are fixed by code.</p>
-        <p>Supply is always 1 billion: 500M to the bidders, 500M into the pool.</p>
+        <p>A creator makes a box with a name, a ticker, an optional picture, a box length of 2 to 10 minutes, a minimum raise and a trading fee. They also pick where the coin lives: Solana for now, and Robinhood Chain or both once Plunk runs there.</p>
+        <p>The coin is created with a fixed supply and minting switched off. Its pool is seeded from the raise and the pool&apos;s liquidity is locked for good.</p>
       </details>
 
       <details className="dc-sec">
         <summary><span>02</span>Bids</summary>
         <ul>
-          <li><b>Market</b>: you set a budget in NEAR and take whatever the box clears at. Most bids are market bids.</li>
-          <li><b>Max price</b> (sealed): you add the most you will pay per 1M coins. The price is encrypted on your device and only decrypts after the box shuts, so nobody, including us, can read it early. You reveal it in the 60 second Reveal step; the page does that for you automatically.</li>
-          <li><b>Cross-chain</b>: pay from another chain through the 1Click bridge; it lands in the box as a market bid. Available on mainnet.</li>
+          <li><b>Sealed</b>: every bid is time-locked with drand, so nobody, Plunk included, can read it before the box closes.</li>
+          <li><b>From either chain</b>: you can pay in SOL or ETH through 1Click. You see what you pay and what lands before you confirm.</li>
         </ul>
-        <p>A budget is locked while the room is open. If the box fails you get all of it back.</p>
+        <p>If the box fails, every bidder gets their bid back in full.</p>
       </details>
 
       <details className="dc-sec">
         <summary><span>03</span>One price</summary>
-        <p>When the box opens, the launchpad finds the single price at which the 500M coins sell to the bids willing to pay it, highest max prices first and market bids at any price. Everyone pays that one price. Anyone whose max price was below it is refunded in full, and anyone above it pays only the clearing price, so the difference comes back too.</p>
-        <p>If total bids fall short of the minimum raise, the box fails and every bidder claims a 100% refund.</p>
+        <p>At close the bids open and one clearing price is found. Everyone pays that price. If your limit was below it you are refunded, and if it was above it you pay only the clearing price.</p>
+        <p>Winners claim their coins and refunded bidders claim their money from the chain itself. Plunk never holds it.</p>
+        <p>If total bids fall short of the minimum raise, the box fails and everyone is refunded in full.</p>
       </details>
 
       <details className="dc-sec">
-        <summary><span>04</span>Fees</summary>
+        <summary><span>04</span>A coin on both chains</summary>
+        <p>A coin can live on Solana and Robinhood Chain. Its auction runs on its home chain. A slice of the raise seeds a second pool on the other chain, and the coin moves between the two pools through LayerZero. The total supply across both chains never changes.</p>
+      </details>
+
+      <details className="dc-sec">
+        <summary><span>05</span>Fees</summary>
         <ul>
-          <li><b>Raise fee</b>: 1% of the NEAR accepted at Open goes to the protocol. The rest is paired with the pool&apos;s 500M coins as liquidity, locked under the launchpad forever.</li>
-          <li><b>Trading fee</b>: the dev picks 0.5% to 3% per trade when making the box and it never changes. Of it, the DEX keeps 20%, the protocol 5%, and 75% is the dev share.</li>
-          <li><b>Dev share split</b>: a dev can route the dev share to holders, buyback-and-burn or buyback-and-keep. The split can only ever move away from the dev, never back.</li>
+          <li><b>Where fees land</b>: every pool collects its fees in its chain&apos;s main coin, SOL on Solana and ETH on Robinhood Chain.</li>
+          <li><b>The split on Solana</b>: Meteora, the exchange, keeps 20% of the fee. Of the rest, Plunk takes 5/80 and the creator&apos;s 75/80 is split three ways.</li>
+          <li><b>Dev</b>: paid to the creator.</li>
+          <li><b>Holders</b>: optional. The creator decides whether to share fees with holders and which currency they are paid in.</li>
+          <li><b>Buyback</b>: buys the coin back from its own pool. The creator chooses how much is burned and how much is kept.</li>
         </ul>
-      </details>
-
-      <details className="dc-sec">
-        <summary><span>05</span>The dev sell tax</summary>
-        <p>The dev&apos;s own fill at Open does not go to their wallet. It goes into escrow, and any coins the dev takes out are taxed on a line from 90% down to 0% across the window the dev chose (1 to 7 days). Treasury deposits follow the same curve from the day they arrive. Every taxed coin goes to holders, not to the protocol.</p>
-        <p>Buyers see the window and the current rate on the box before they bid, and a dev can extend the window but never shorten it.</p>
+        <p>A creator can only move the split away from themselves, never back.</p>
       </details>
 
       <details className="dc-sec">
         <summary><span>06</span>Holder rewards</summary>
-        <p>Once an hour a keeper harvests the pool: it pulls out the trading fees earned, swaps them to NEAR, and pays them out by the split. The holders&apos; share and the dev-tax coins are credited per hour by each holder&apos;s lowest balance during that hour, so flashing coins in and out earns nothing. Claim any time from the box page or your profile.</p>
+        <p>When a creator shares fees with holders, holders are paid every 12 hours by their lowest balance in that window, so moving coins in and out earns nothing. The holder share is swapped into the creator&apos;s chosen currency on the coin&apos;s own chain, and holders claim from their own wallet.</p>
       </details>
 
       <details className="dc-sec">
-        <summary><span>07</span>What to know</summary>
+        <summary><span>07</span>What we do not know yet</summary>
         <ul>
-          <li>Contracts are unaudited. Treat every box as experimental.</li>
-          <li>The portfolio value on a profile is spot price times balance; selling moves the pool.</li>
-          <li>Everything here is a view of the contract at <a className="link" href={explorerAccount(launchpadId)} target="_blank" rel="noreferrer">{launchpadId}</a>. If the page and the chain disagree, the chain is right.</li>
+          <li>Robinhood Chain opened on 1 July 2026. Its trading volumes are not verified, so Robinhood Chain launches come after Solana. <small>(9 Dec 2026)</small></li>
+          <li>Some sources say Robinhood Chain is limited to certain countries. We are confirming with Robinhood, and the site will only show chains you can use. <small>(9 Dec 2026)</small></li>
+          <li>The fee split on Robinhood Chain is confirmed when its contracts are ready. <small>(9 Dec 2026)</small></li>
+          <li>The programs and contracts are reviewed by the team against a written checklist. There is no outside audit yet. <small>(9 Dec 2026)</small></li>
+          <li>The first mainnet boxes are capped at {RAISE_CAP.solana} on Solana and {RAISE_CAP.robinhood} on Robinhood Chain. <small>(9 Dec 2026)</small></li>
+          <li>A coin on both chains relies on LayerZero. Plunk will require at least two independent verifiers for it. <small>(9 Dec 2026)</small></li>
         </ul>
+      </details>
+
+      <details className="dc-sec">
+        <summary><span>08</span>The old NEAR boxes</summary>
+        <p>Plunk first ran on NEAR testnet. Those boxes stay on the site so you can look at them, but bidding, claims and trading on them are closed. No new boxes launch on NEAR.</p>
       </details>
     </article>
   );
