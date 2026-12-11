@@ -313,3 +313,8 @@ tr:last-child td { border-bottom: 0; }
 .oldbox { border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); border-radius: 10px; padding: 12px 14px; margin-top: 14px; }
 .oldbox b { font: 600 11px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--warn); }
 .oldbox p { margin: 6px 0 0; color: var(--muted); }
+
+/* The Solana wallet at the foot of the rail opens its menu upward. */
+.rail-wallet { width: 100%; }
+.rail-wallet .menu { top: auto; bottom: calc(100% + 8px); left: 0; right: auto; }
+.connect span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

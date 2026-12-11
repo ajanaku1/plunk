@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Peek } from '@/components/Peek';
+import { SolWalletButton } from '@/components/SolWalletButton';
 import { Tape } from '@/components/Tape';
 import { explorerAccount, launchpadId, networkId } from '@/config';
 
@@ -116,11 +117,13 @@ export function Shell({ children }: { children: ReactNode }) {
           <span>Fair meme launches · unaudited</span>
         </div>
         <div className="rail-tools"><ThemeToggle /></div>
+        <SolWalletButton rail />
       </aside>
       <div className="body">
         <header className="top gutter">
           <Link className="logo compact" href="/" aria-label="Plunk home"><Peek tile /></Link>
           <Tape />
+          <SolWalletButton />
         </header>
         <span id="content" tabIndex={-1} />
         {children}
