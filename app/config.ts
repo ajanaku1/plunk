@@ -25,3 +25,12 @@ export function explorerAccount(id: string): string {
 export function explorerTx(hash: string): string {
   return `${explorerPerNetwork[networkId]}/txns/${hash}`;
 }
+
+/**
+ * Robinhood Chain screens are built but stay off until its contracts land (phase 3). While off, every
+ * launch is on Solana and no Robinhood Chain fee split is shown. Country hiding waits for Robinhood's list.
+ */
+export const ROBINHOOD_CHAIN_ON = false;
+
+/** Raise caps for the first mainnet launches (founder, 2026-12-09). */
+export const RAISE_CAP = { solana: '5 SOL', robinhood: '0.2 ETH' } as const;

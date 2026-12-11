@@ -3,35 +3,42 @@
 import { type FormEvent, useState } from 'react';
 import { Coin } from '@/components/board/Coin';
 import { SealedPrice, Tiles } from '@/components/board/Flap';
-import { launchpadId } from '@/config';
-import { useConfig } from '@/hooks/useConfig';
-import { type TickerCheck, useTickerTaken } from '@/hooks/useTickerTaken';
+import { RAISE_CAP, ROBINHOOD_CHAIN_ON } from '@/config';
 import { IMAGE_TYPES, MAX_BYTES } from '@/app/api/upload/handler';
 import { prepareArt, uploadArt } from '@/lib/image';
 import { messageOf } from '@/lib/errors';
 import { ALL_DEV, breakdown, pct } from '@/lib/fees';
-import { formatNear, parseNear } from '@/lib/format';
 import { FEE_BPS, type Split, TICKER_RE } from '@/lib/launchpad';
 
 const SPLIT_KEYS: (keyof Split)[] = ['dev', 'holders', 'buyback_burn', 'buyback_keep'];
 const SPLIT_LABEL: Record<keyof Split, string> = { dev: 'Dev', holders: 'Holders', buyback_burn: 'Buyback & burn', buyback_keep: 'Buyback & keep' };
+
+type Chain = 'solana' | 'robinhood' | 'both';
+const CHAIN_LABEL: Record<Chain, string> = { solana: 'Solana', robinhood: 'Robinhood Chain', both: 'Both' };
+const COIN: Record<'solana' | 'robinhood', string> = { solana: 'SOL', robinhood: 'ETH' };
+/** Currencies a creator can pay holders in. To confirm with engineering: which tokens the swap supports. */
+const PAYOUT = ['SOL', 'USDC'] as const;
 
 type Draft = {
   name: string;
   ticker: string;
   image: string;
   description: string;
+  chain: Chain;
+  /** Where the auction runs when the coin lives on both chains. */
+  home: 'solana' | 'robinhood';
   roomMin: number;
   minRaise: string;
   feeBps: number;
-  taxDays: number;
   shared: boolean;
   split: Split;
+  payout: (typeof PAYOUT)[number];
 };
 
-const INITIAL: Draft = { name: '', ticker: '', image: '', description: '', roomMin: 5, minRaise: '10', feeBps: 100, taxDays: 1, shared: false, split: ALL_DEV };
+const INITIAL: Draft = { name: '', ticker: '', image: '', description: '', chain: 'solana', home: 'solana', roomMin: 5, minRaise: '1', feeBps: 100, shared: false, split: ALL_DEV, payout: 'SOL' };
 
-/** Mirrors contracts/launchpad/src/types.rs::validate so the button only enables what the contract accepts. */
+/** The chain the auction runs on, and so the coin bidders pay in. */
+const homeOf = (d: Draft): 'solana' | 'robinhood' => (d.chain === 'both' ? d.home : d.chain);
 
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -41,8 +48,6 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
     </div>
   );
 }
-
-const TICKER_HINT: Partial<Record<TickerCheck, string>> = { checking: 'checking…', free: 'available ✓', taken: 'taken ✗' };
 
 /** The coin as it will sit on the Board, updated as the dev types: the picture as a coin, a sealed price, and the room clock they chose. */
 function Preview({ d }: { d: Draft }) {
@@ -106,38 +111,64 @@ function SplitEditor({ split, onChange }: { split: Split; onChange: (s: Split) =
   );
 }
 
-function Summary({ d, creationFee }: { d: Draft; creationFee: string | undefined }) {
+function ChainPicker({ d, patch }: { d: Draft; patch: (p: Partial<Draft>) => void }) {
+  if (!ROBINHOOD_CHAIN_ON) return <p className="hint">Your coin launches on Solana.</p>;
+  return (
+    <>
+      <div className="seg" role="radiogroup" aria-label="Where the coin lives">
+        {(Object.keys(CHAIN_LABEL) as Chain[]).map((c) => (
+          <button key={c} type="button" role="radio" aria-checked={d.chain === c} onClick={() => patch({ chain: c })}>{CHAIN_LABEL[c]}</button>
+        ))}
+      </div>
+      {d.chain === 'both' && (
+        <Field id="home" label="Home chain" hint="the auction runs here">
+          <select id="home" className="input" value={d.home} onChange={(e) => patch({ home: e.target.value as Draft['home'] })}>
+            <option value="solana">Solana</option>
+            <option value="robinhood">Robinhood Chain</option>
+          </select>
+          <p className="hint">A slice of the raise seeds a second pool on the other chain, so less of it goes into the home pool. The coin moves between the two pools through LayerZero.</p>
+        </Field>
+      )}
+    </>
+  );
+}
+
+function Summary({ d }: { d: Draft }) {
   const b = breakdown(d.feeBps, d.shared ? d.split : ALL_DEV);
+  const home = homeOf(d);
+  const robinhoodOnly = d.chain === 'robinhood';
   return (
     <section className="card pad">
-      <div className="h3"><span>Every trade pays {pct(b.grossBps)}</span><span>net of Rhea</span></div>
-      <div className="est">
-        <div><span>Rhea (DEX)</span><b>{pct(b.rheaBps)}</b></div>
-        <div><span>Protocol</span><b>{pct(b.protocolBps)}</b></div>
-        <div><span>Dev share</span><b>{pct(b.devShareBps)}</b></div>
+      <div className="h3"><span>Every trade pays {pct(b.grossBps)}</span><span>{robinhoodOnly ? 'on Robinhood Chain' : 'Solana pool'}</span></div>
+      {!robinhoodOnly && <div className="est">
+        <div><span>Meteora (exchange)</span><b>{pct(b.rheaBps)}</b></div>
+        <div><span>Plunk</span><b>{pct(b.protocolBps)}</b></div>
+        <div><span>Your share</span><b>{pct(b.devShareBps)}</b></div>
         {d.shared && SPLIT_KEYS.map((k) => (
           <div key={k} style={{ paddingLeft: 12 }}><span>↳ {SPLIT_LABEL[k]}</span><b>{pct(b.buckets[k], 3)}</b></div>
         ))}
-      </div>
-      <div className="h3" style={{ marginTop: 16 }}><span>Before you sign</span></div>
+        {d.shared && d.split.holders > 0 && <div style={{ paddingLeft: 12 }}><span>↳ Holders paid in</span><b>{d.payout}</b></div>}
+      </div>}
+      {d.chain !== 'solana' && <p className="hint">The Robinhood Chain split is confirmed when its contracts are ready.</p>}
+      <div className="h3" style={{ marginTop: 16 }}><span>Before you launch</span></div>
       <div className="est">
-        <div><span>Creation fee</span><b>{creationFee ? `${formatNear(creationFee, 3)} Ⓝ` : '…'}</b></div>
-        <div><span>Covers</span><b>the coin&apos;s storage · not refunded</b></div>
-        <div><span>Raise fee</span><b>1% of accepted NEAR at Open</b></div>
-        <div><span>Supply</span><b>1B · 500M to bidders · 500M to the pool</b></div>
-        <div><span>Liquidity</span><b>locked under {launchpadId} forever</b></div>
+        <div><span>Coin lives on</span><b>{d.chain === 'both' ? `Solana and Robinhood Chain · home ${CHAIN_LABEL[home]}` : CHAIN_LABEL[d.chain]}</b></div>
+        <div><span>Bidders pay in</span><b>{COIN[home]}</b></div>
+        <div><span>Raise cap</span><b>{RAISE_CAP[home]} per box for the first launches</b></div>
+        <div><span>Supply</span><b>fixed at creation · minting switched off</b></div>
+        <div><span>Pool</span><b>seeded from the raise · locked for good</b></div>
       </div>
       <button className="cta" type="submit" disabled>Opens on Solana</button>
-      <p className="hint">New boxes launch on Solana. Making a box opens once the Solana program is live on devnet.</p>
+      <p className="hint">Making a box opens once the Solana program is live on devnet.</p>
     </section>
   );
 }
 
 export function MakeForm() {
-  const { config, error: configError } = useConfig();
   const [d, setD] = useState<Draft>(INITIAL);
   const patch = (p: Partial<Draft>) => setD((prev) => ({ ...prev, ...p }));
-  const tickerCheck = useTickerTaken(d.ticker);
+  const coin = COIN[homeOf(d)];
+  const minOk = Number(d.minRaise) > 0;
 
   return (
     <form className="page narrow gutter in" onSubmit={(e: FormEvent) => e.preventDefault()}>
@@ -147,7 +178,7 @@ export function MakeForm() {
           <Preview d={d} />
           <div className="row2">
             <Field id="name" label="Name"><div className="input"><input id="name" value={d.name} maxLength={40} placeholder="Frog" onChange={(e) => patch({ name: e.target.value })} /></div></Field>
-            <Field id="ticker" label="Ticker" hint={TICKER_HINT[tickerCheck] ?? `${d.ticker || 'ticker'}.${launchpadId}`}>
+            <Field id="ticker" label="Ticker" hint="letters and digits">
               <div className="input" aria-invalid={d.ticker !== '' && !TICKER_RE.test(d.ticker)}>
                 <span>$</span><input id="ticker" value={d.ticker} maxLength={10} placeholder="frog" onChange={(e) => patch({ ticker: e.target.value.toLowerCase().replace(/[^a-z0-9]/g, '') })} />
               </div>
@@ -158,37 +189,45 @@ export function MakeForm() {
         </section>
 
         <section className="card pad sec">
-          <h2><span>02</span>The box</h2>
-          <div className="row2">
-            <Field id="room" label="Bidding room" hint={`${d.roomMin} min`}>
-              <input id="room" className="range" type="range" min={2} max={10} step={1} value={d.roomMin} onChange={(e) => patch({ roomMin: Number(e.target.value) })} />
-              <p className="hint">2–10 minutes. Sealed bids add a fixed 60 s Reveal after close.</p>
-            </Field>
-            <Field id="min" label="Minimum raise" hint={config ? `floor ${formatNear(config.min_raise_floor, 2)} Ⓝ` : undefined}>
-              <div className="input" aria-invalid={parseNear(d.minRaise) === null}><input id="min" inputMode="decimal" value={d.minRaise} onChange={(e) => patch({ minRaise: e.target.value })} /><span>NEAR</span></div>
-              <p className="hint">Below this at close, the box fails and everyone is refunded in full.</p>
-            </Field>
-          </div>
-          <Field id="tax" label="Dev sell tax window" hint={`${d.taxDays} day${d.taxDays === 1 ? '' : 's'}`}>
-            <input id="tax" className="range" type="range" min={1} max={7} step={1} value={d.taxDays} onChange={(e) => patch({ taxDays: Number(e.target.value) })} />
-            <p className="hint">Your own sells are taxed 90% → 0% over this window; the tax goes to holders. Buyers see it before they bid.</p>
-          </Field>
+          <h2><span>02</span>Where it lives</h2>
+          <ChainPicker d={d} patch={patch} />
         </section>
 
         <section className="card pad sec">
-          <h2><span>03</span>Trading fee</h2>
-          <Field id="fee" label="Fee per trade (gross)" hint={pct(d.feeBps)}>
+          <h2><span>03</span>The box</h2>
+          <div className="row2">
+            <Field id="room" label="Bidding room" hint={`${d.roomMin} min`}>
+              <input id="room" className="range" type="range" min={2} max={10} step={1} value={d.roomMin} onChange={(e) => patch({ roomMin: Number(e.target.value) })} />
+              <p className="hint">2 to 10 minutes. Sealed bids add a fixed 60 s reveal after close.</p>
+            </Field>
+            <Field id="min" label="Minimum raise">
+              <div className="input" aria-invalid={!minOk}><input id="min" inputMode="decimal" value={d.minRaise} onChange={(e) => patch({ minRaise: e.target.value })} /><span>{coin}</span></div>
+              <p className="hint">Below this at close, the box fails and everyone is refunded in full.</p>
+            </Field>
+          </div>
+        </section>
+
+        <section className="card pad sec">
+          <h2><span>04</span>Trading fee</h2>
+          <Field id="fee" label="Fee per trade" hint={pct(d.feeBps)}>
             <input id="fee" className="range" type="range" min={FEE_BPS[0]} max={FEE_BPS[1]} step={10} value={d.feeBps} onChange={(e) => patch({ feeBps: Number(e.target.value) })} />
-            <p className="hint">Rhea keeps 20% of it, the protocol 5%, you 75%. Fixed for the life of the coin.</p>
+            <p className="hint">Paid in {coin}. Meteora keeps 20% of it, Plunk 5%, you 75%. Fixed for the life of the coin.</p>
           </Field>
           <label className="toggle"><input type="checkbox" checked={d.shared} onChange={(e) => patch({ shared: e.target.checked })} /> Share your 75% with holders and buybacks</label>
           {d.shared && <SplitEditor split={d.split} onChange={(split) => patch({ split })} />}
+          {d.shared && d.split.holders > 0 && (
+            <Field id="payout" label="Pay holders in" hint="swapped on the coin's chain">
+              <select id="payout" className="input" value={d.payout} onChange={(e) => patch({ payout: e.target.value as Draft['payout'] })}>
+                {PAYOUT.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <p className="hint">Holders are paid every 12 hours by their lowest balance in that window, and claim from their own wallet.</p>
+            </Field>
+          )}
           {d.shared && <p className="hint">Later you can only move more away from yourself, never back.</p>}
         </section>
-        {configError && <p className="err">{configError}</p>}
       </main>
       <aside className="side">
-        <Summary d={d} creationFee={config?.creation_fee} />
+        <Summary d={d} />
       </aside>
     </form>
   );
