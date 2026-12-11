@@ -63,8 +63,8 @@ function Rules() {
     <section className="card pad">
       <div className="h3"><span>How a box works</span></div>
       <div className="rules">
-        <div><span>01</span>Plunk NEAR in. Market bids take the clearing price; a max price seals your bid.</div>
-        <div><span>02</span>At close, sealed bids unlock on their own and everyone clears at one price.</div>
+        <div><span>01</span>Plunk NEAR in. Market bids take the clearing price; a max price goes in as a hash commitment.</div>
+        <div><span>02</span>At close, committed prices are revealed and checked against their hashes, and everyone clears at one price.</div>
         <div><span>03</span>The coin is minted, 99% of the raise becomes locked liquidity, and the dev&apos;s early sells are taxed to holders.</div>
       </div>
     </section>
