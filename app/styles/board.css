@@ -207,7 +207,7 @@ tbody tr:has(.pf-hold) td { padding-block: 14px; }
 .dc-steps li { display: grid; gap: 4px; justify-items: start; padding: 16px; background: var(--surface); border: 2px solid var(--line-2); border-radius: 14px; box-shadow: 0 5px 0 var(--slab); }
 .dc-steps b { font: 900 22px var(--font-display); letter-spacing: -.03em; }
 .dc-steps li > span:not(.tiles) { color: var(--muted); font-size: 14px; line-height: 1.4; }
-.dc-facts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.dc-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .dc-facts > div { display: grid; gap: 8px; align-content: start; justify-items: start; padding: 14px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
 .dc-facts .tiles { font-size: 26px; }
 .dc-facts small { font: 11px/1.35 var(--font-mono); color: var(--muted); }

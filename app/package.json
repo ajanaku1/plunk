@@ -12,7 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@hot-labs/near-connect": "0.11.4",
+    "@solana/wallet-standard-features": "1.5.0",
+    "@solana/web3.js": "1.98.4",
+    "@wallet-standard/app": "1.1.1",
     "cannon-es": "0.20.0",
     "lightweight-charts": "5.2.1",
     "near-api-js": "7.4.0",

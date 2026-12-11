@@ -20,10 +20,9 @@ export function featured(boxes: LaunchBox[], nowNs: number): { box: LaunchBox; s
     .sort((a, b) => RANK[a.state] - RANK[b.state] || revealEnd(a.box) - revealEnd(b.box))[0];
 }
 
-function cta(state: BoxState, ticker: string): string {
-  if (state === 'bidding') return 'Plunk in →';
-  if (state === 'open') return `Trade $${ticker} →`;
-  return 'Watch it open →';
+/** Old test boxes are read only, so the call to action is always to look, never to bid or trade. */
+function cta(state: BoxState): string {
+  return state === 'open' ? 'See how it cleared →' : 'See the box →';
 }
 
 function clockText(box: LaunchBox, state: BoxState, nowNs: number): string {
@@ -63,7 +62,7 @@ export function Hero({ boxes, nowNs, loaded }: { boxes: LaunchBox[]; nowNs: numb
             <div className="bd-left">
               <span className="eyebrow">{loaded ? 'No box is live' : 'Loading boxes…'}</span>
               <h1>Everyone pays <em>one price.</em></h1>
-              <p>Plunk NEAR into a sealed box. It shuts, unlocks, and opens at a single clearing price for every bidder. Liquidity is locked forever.</p>
+              <p>Bid into a sealed box. It shuts, unlocks, and opens at a single clearing price for every bidder. Liquidity is locked forever.</p>
             </div>
             <div className="bd-cta"><Link className="cta" href="/make">Make a box</Link><Link className="cta ghost" href="/docs">How it works</Link></div>
           </div>
@@ -95,9 +94,9 @@ export function Hero({ boxes, nowNs, loaded }: { boxes: LaunchBox[]; nowNs: numb
             <small>{caption(state)}</small>
           </div>
           <div className="bd-cta">
-            <Link className="cta" href={`/box/${box.id}`}>{cta(state, ticker)}</Link>
+            <Link className="cta" href={`/box/${box.id}`}>{cta(state)}</Link>
             <Link className="cta ghost" href="/make">Make a box</Link>
-            <span className="meta"><span className="chip status" data-state={state}>{STATE_LABEL[state]}</span> {box.bidder_count} {box.bidder_count === 1 ? 'bidder' : 'bidders'} · {formatNear(box.total_in, 1)} Ⓝ in the box · dev {box.dev}</span>
+            <span className="meta"><span className="chip old">Old test box</span> <span className="chip status" data-state={state}>{STATE_LABEL[state]}</span> {box.bidder_count} {box.bidder_count === 1 ? 'bidder' : 'bidders'} · {formatNear(box.total_in, 1)} Ⓝ in the box · dev {box.dev}</span>
           </div>
         </div>
       </div>

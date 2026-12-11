@@ -12,12 +12,12 @@ const plexMono = IBM_Plex_Mono({ subsets: ['latin'], weight: ['400', '500', '600
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3111'),
-  title: { default: 'Plunk · fair meme launches on NEAR', template: '%s · Plunk' },
-  description: 'Sealed-bid meme launches on NEAR. Everyone pays one clearing price; liquidity is locked forever.',
+  title: { default: 'Plunk · everyone pays one price', template: '%s · Plunk' },
+  description: 'Sealed-bid meme launches. Everyone pays one clearing price, and liquidity is locked forever.',
   applicationName: 'Plunk',
   icons: { icon: '/favicon.svg', apple: '/apple-touch-icon.png' },
-  openGraph: { type: 'website', siteName: 'Plunk', title: 'Plunk · everyone pays one price', description: 'Sealed-bid meme launches on NEAR. No sniping, no bonding-curve race.' },
-  twitter: { card: 'summary_large_image', title: 'Plunk · everyone pays one price', description: 'Sealed-bid meme launches on NEAR.' },
+  openGraph: { type: 'website', siteName: 'Plunk', title: 'Plunk · everyone pays one price', description: 'Sealed-bid meme launches. No sniping, no bonding-curve race.' },
+  twitter: { card: 'summary_large_image', title: 'Plunk · everyone pays one price', description: 'Sealed-bid meme launches.' },
 };
 
 const THEME_SCRIPT = "try{if(localStorage.getItem('plunk-theme')==='light')document.documentElement.dataset.theme='light'}catch(e){}";

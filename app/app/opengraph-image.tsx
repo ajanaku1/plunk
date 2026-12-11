@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ImageResponse } from 'next/og';
 
-export const alt = 'Plunk · fair meme launches on NEAR';
+export const alt = 'Plunk · everyone pays one price';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
@@ -25,11 +25,10 @@ export default async function OpenGraphImage() {
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div style={{ fontSize: 72, fontWeight: 900, lineHeight: 1.05, letterSpacing: -2 }}>Everyone pays one price.</div>
-          <div style={{ fontSize: 32, fontWeight: 800, color: '#A79FBA' }}>Sealed-bid meme launches on NEAR. No sniping, no bonding-curve race.</div>
+          <div style={{ fontSize: 32, fontWeight: 800, color: '#A79FBA' }}>Sealed-bid meme launches. No sniping, no bonding-curve race.</div>
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 24, color: '#9B6BFF' }}>
           <span>plunk · fair meme launches</span>
-          <span>NEAR</span>
         </div>
       </div>
     ),
